@@ -1240,14 +1240,55 @@ const MIME = {
   '.apk': 'application/vnd.android.package-archive',
 };
 
-function streamStaticFile(res, filePath, cacheControl = '') {
+function streamStaticFile(req, res, filePath, cacheControl = '') {
   const ext = path.extname(filePath).toLowerCase();
-  const headers = {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
+  const stat = fs.statSync(filePath);
+  const totalSize = stat.size;
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const baseHeaders = {
+    'Content-Type': contentType,
     'Accept-Ranges': 'bytes',
   };
-  if (cacheControl) headers['Cache-Control'] = cacheControl;
-  res.writeHead(200, headers);
+  if (cacheControl) baseHeaders['Cache-Control'] = cacheControl;
+
+  const rangeHeader = req.headers?.range;
+  if (rangeHeader && /^bytes=\d*-\d*$/i.test(String(rangeHeader).trim())) {
+    const [, startStr, endStr] = String(rangeHeader).trim().match(/^bytes=(\d*)-(\d*)$/i);
+    let start = startStr ? Number.parseInt(startStr, 10) : 0;
+    let end = endStr ? Number.parseInt(endStr, 10) : totalSize - 1;
+    if (!startStr && endStr) {
+      const suffix = Number.parseInt(endStr, 10);
+      start = Math.max(0, totalSize - suffix);
+      end = totalSize - 1;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= totalSize) {
+      res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+      res.end();
+      return;
+    }
+    end = Math.min(end, totalSize - 1);
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      ...baseHeaders,
+      'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+      'Content-Length': chunkSize,
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    ...baseHeaders,
+    'Content-Length': totalSize,
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -1257,7 +1298,7 @@ function serveStatic(req, res, pathname) {
     const rel = pathname.slice('/brand/'.length).replace(/^\/+/, '');
     const filePath = path.resolve(BRAND_DIR, rel);
     if (filePath.startsWith(BRAND_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      return streamStaticFile(res, filePath, 'public, max-age=86400');
+      return streamStaticFile(req, res, filePath, 'public, max-age=86400');
     }
     res.writeHead(404);
     res.end('Brand asset not found');
@@ -1268,14 +1309,16 @@ function serveStatic(req, res, pathname) {
   if (pathname === '/' || pathname === '/index.html') {
     const landingPage = path.join(WEBSITE_DIR, 'index.html');
     if (fs.existsSync(landingPage)) {
-      return streamStaticFile(res, landingPage, 'no-cache');
+      return streamStaticFile(req, res, landingPage, 'no-cache');
     }
   }
   if (pathname.startsWith('/website/')) {
     const rel = pathname.slice('/website/'.length).replace(/^\/+/, '');
     const filePath = path.resolve(WEBSITE_DIR, rel);
     if (filePath.startsWith(WEBSITE_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      return streamStaticFile(res, filePath, 'public, max-age=3600');
+      const ext = path.extname(filePath).toLowerCase();
+      const cache = ext === '.mp4' || ext === '.jpg' || ext === '.png' ? 'public, max-age=86400' : 'public, max-age=3600';
+      return streamStaticFile(req, res, filePath, cache);
     }
   }
 
@@ -1286,14 +1329,14 @@ function serveStatic(req, res, pathname) {
     return;
   }
   if (pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/')) {
-    return streamStaticFile(res, path.join(STATIC_DIR, 'index.html'), 'no-cache');
+    return streamStaticFile(req, res, path.join(STATIC_DIR, 'index.html'), 'no-cache');
   }
   const rel = pathname.replace(/^\/+/, '');
   let filePath = path.resolve(STATIC_DIR, rel);
   if (!filePath.startsWith(STATIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(STATIC_DIR, 'index.html');
   }
-  return streamStaticFile(res, filePath);
+  return streamStaticFile(req, res, filePath);
 }
 
 const server = http.createServer(async (req, res) => {

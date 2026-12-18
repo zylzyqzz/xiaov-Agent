@@ -343,6 +343,110 @@
     }
     .chip-act:hover { background: rgba(56, 232, 255, 0.20); }
 
+    /* ===== Prominent 16:9 Official Promo Video Showcase ===== */
+    .promo {
+      padding: 8px 0 46px;
+    }
+    .promo-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .promo-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .promo-title h2 {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .promo-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--crimson);
+      background: rgba(255, 71, 87, 0.12);
+      border: 1px solid rgba(255, 71, 87, 0.34);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .promo-meta {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      font-weight: 600;
+    }
+    .promo-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #05070b;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 0 0 1px rgba(56, 232, 255, 0.08),
+        0 26px 84px rgba(0, 0, 0, 0.65);
+    }
+    .promo-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #05070b;
+    }
+    .promo-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at center, rgba(8, 10, 15, 0.06), rgba(8, 10, 15, 0.24));
+      cursor: pointer;
+      transition: opacity 0.24s ease;
+    }
+    .promo-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .promo-play-btn {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      color: #080a0f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.14), 0 18px 40px rgba(0, 0, 0, 0.5);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .promo-overlay:hover .promo-play-btn {
+      transform: scale(1.07);
+      box-shadow: 0 0 0 14px rgba(56, 232, 255, 0.22), 0 22px 48px rgba(0, 0, 0, 0.6);
+    }
+    .promo-play-btn svg {
+      margin-left: 4px;
+    }
+    .promo-play-tip {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      background: rgba(12, 15, 24, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
     /* ===== Minimal 4-Col Capability Strip ===== */
     .strip {
       border-top: 1px solid var(--line);
@@ -544,6 +648,7 @@
         <span class="ver-tag" id="nav-ver">v5.0.0</span>
       </a>
       <div class="nav-r">
+        <a class="nav-hide-sm" href="#promo">宣传片</a>
         <a class="nav-hide-sm" href="#quick">3 步上手</a>
         <a class="nav-hide-sm" href="#legal">商用授权</a>
         <a href="https://github.com/zylzyqzz/xiaov-Agent" target="_blank" rel="noopener">GitHub</a>
@@ -565,7 +670,8 @@
               <span>下载 Android APK</span>
               <small id="apk-meta">v5.0.0 · 16.9 MB</small>
             </a>
-            <button type="button" class="btn-glass" id="btn-copy-prompt-top">复制 AI 交付口令</button>
+            <button type="button" class="btn-glass" id="btn-watch-promo">▶ 看 80s 宣传片</button>
+            <button type="button" class="btn-glass" id="btn-copy-prompt-top">复制 AI 口令</button>
           </div>
 
           <div class="qr-strip">
@@ -627,6 +733,37 @@
                 <button type="button" class="chip lv active" data-level="5">Lv.5 完全体</button>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Prominent 16:9 Official Promo Video -->
+    <section class="promo" id="promo">
+      <div class="wrap">
+        <div class="promo-head">
+          <div class="promo-title">
+            <span class="promo-badge">OFFICIAL FILM</span>
+            <h2>80 秒看懂 Voo · 小V</h2>
+          </div>
+          <span class="promo-meta">1080P 原声演示 · 01:21</span>
+        </div>
+        <div class="promo-frame">
+          <video
+            id="promo-video"
+            class="promo-video"
+            src="/website/media/voo-promo.mp4"
+            poster="/website/media/voo-promo-poster.jpg"
+            preload="metadata"
+            playsinline
+            webkit-playsinline
+            controls
+          ></video>
+          <div class="promo-overlay" id="promo-overlay" role="button" tabindex="0" aria-label="播放 Voo 小V 官方宣传片">
+            <div class="promo-play-btn">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+            </div>
+            <div class="promo-play-tip">点击播放官方宣传片 · 01:21</div>
           </div>
         </div>
       </div>
@@ -818,6 +955,33 @@
       document.getElementById('btn-copy-prompt-top').addEventListener('click', () => copyText(promptText, '已复制 AI 交付口令'));
       document.getElementById('btn-copy-prompt').addEventListener('click', () => copyText(promptText, '已复制交付口令'));
       document.getElementById('btn-copy-dl').addEventListener('click', () => copyText(DL_URL, '已复制下载直链'));
+
+      // Promo video interactive player
+      const promoVideo = document.getElementById('promo-video');
+      const promoOverlay = document.getElementById('promo-overlay');
+      function startPromoPlay() {
+        if (!promoVideo) return;
+        promoOverlay?.classList.add('hidden');
+        promoVideo.play().catch(() => {});
+      }
+      if (promoOverlay && promoVideo) {
+        promoOverlay.addEventListener('click', startPromoPlay);
+        promoOverlay.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            startPromoPlay();
+          }
+        });
+        promoVideo.addEventListener('play', () => promoOverlay.classList.add('hidden'));
+        promoVideo.addEventListener('ended', () => promoOverlay.classList.remove('hidden'));
+      }
+      const watchBtn = document.getElementById('btn-watch-promo');
+      if (watchBtn) {
+        watchBtn.addEventListener('click', () => {
+          document.getElementById('promo')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(startPromoPlay, 380);
+        });
+      }
 
       const isBlocked = /MicroMessenger|QQ\/|Weibo|aweme|BytedanceWebview/i.test(navigator.userAgent || '');
       const wxTip = document.getElementById('wx-tip');
