@@ -1,0 +1,53 @@
+Voo · 小V (xiaov-Agent) Non-Commercial Open-Source License
+Copyright (c) 2026 zylzyqzz. All rights reserved.
+
+================================================================================
+中文声明（以本条款与英文条款共同约束）
+================================================================================
+
+1. 个人及非商业用途免费开源
+   本项目（包括但不限于源代码、3D 角色造型与动画编排、语音引导素材、界面设计与文档）
+   面向全球开发者与用户开放源代码。任何个人或机构在遵守以下条件的前提下，均可免费下载、
+   学习、研究、修改、二次开发及非盈利性自用：
+   - 必须保留原作者版权声明（Copyright (c) 2026 zylzyqzz）及本 LICENSE 文件；
+   - 基于本项目的非商业二次开源衍生作品，须同样以非商业协议开源并注明原始仓库来源：
+     https://github.com/zylzyqzz/xiaov-Agent
+
+2. 商业用途必须获得作者书面授权（Commercial License Required）
+   未经作者（zylzyqzz）事先正式书面授权，严禁将本项目（全部或部分代码、3D 形象、
+   预置音频、安装包或衍生产品）用于任何形式的商业用途，包括但不限于：
+   - 作为商业产品、付费 App、会员/订阅制服务或广告变现软件发布、分发或运营；
+   - 预装或集成到任何对外销售的硬件设备（如 AI 桌面伴侣、机器人、车机、智能终端等）；
+   - 提供付费部署、OEM/ODM 贴牌定制、SaaS 托管或企业级商业内部生产部署；
+   - 去除原作者版权标识后用于商业展示、融资演示或商业宣传。
+
+   如需商业授权、硬件合作或定制授权，请通过 GitHub 仓库 Issue 联系作者：
+   https://github.com/zylzyqzz/xiaov-Agent/issues
+
+3. 免责声明（AS-IS）
+   本软件按“现状”提供，不附带任何明示或暗示的担保。因使用或修改本项目产生的任何直接
+   或间接风险与费用（包括第三方模型 API 调用费等），由使用者自行承担。
+
+================================================================================
+English Summary
+================================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to use, copy,
+modify, merge, and share the Software strictly for PERSONAL, EDUCATIONAL,
+RESEARCH, or NON-COMMERCIAL purposes, subject to the following conditions:
+
+1. The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software, with attribution to:
+   https://github.com/zylzyqzz/xiaov-Agent
+2. COMMERCIAL USE IS STRICTLY PROHIBITED without prior explicit written
+   authorization from the author (zylzyqzz). Commercial use includes, without
+   limitation: selling or monetizing apps/services incorporating the Software,
+   pre-installing on commercial hardware, SaaS hosting, OEM/white-label
+   distribution, or commercial enterprise deployment.
+3. For commercial licensing inquiries, please contact the author via:
+   https://github.com/zylzyqzz/xiaov-Agent/issues
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE.

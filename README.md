@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Android_APK_(Capacitor_+_Three.js)-3b82f6?style=flat-square" alt="Android APK" />
   <img src="https://img.shields.io/badge/Backend-Zero_Server_(Direct_Device_API)-f59e0b?style=flat-square" alt="Zero Server" />
   <img src="https://img.shields.io/badge/AI_Ready-AGENT__DELIVER.md-8b5cf6?style=flat-square" alt="Agent Deliver" />
+  <img src="https://img.shields.io/badge/License-Non--Commercial_(商用需授权)-ef4444?style=flat-square" alt="Non-Commercial License" />
 </p>
 
 ---
@@ -155,5 +156,15 @@ cd android
 ## 🤝 参与贡献
 
 欢迎提交 Issue 与 Pull Request！无论是新的 3D 活体皮肤、趣味养成互动、更多手机自动化技能，还是 RK3566 / 桌面端移植方案，都非常欢迎一起把小V变得更有趣。
+
+---
+
+## 📜 开源协议与商用授权声明（重要）
+
+本项目源代码对 **个人学习、研究、非盈利自用与开源交流** 完全免费开放，详见根目录 [`LICENSE`](./LICENSE)：
+
+- ✅ **个人 / 非商业用途免费**：允许自由下载、安装、学习、修改与非盈利分享（须保留原始版权与本仓库出处 `https://github.com/zylzyqzz/xiaov-Agent`）。
+- ⚠️ **如需商用，必须经过作者书面授权**：**任何形式的商业用途**（包括但不限于商业软件/App 上架变现、预装销售至 AI 硬件/机器人/终端设备、SaaS/会员收费运营、OEM 贴牌定制、企业商业化部署等），**均须事先获得作者（`zylzyqzz`）的正式书面授权**，未经授权严禁商用。
+- 📩 **商用授权与合作联系**：请在 [GitHub Issues](https://github.com/zylzyqzz/xiaov-Agent/issues) 留言或私信作者洽谈授权。
 
 > 如果小V让你觉得好玩或省心，欢迎点亮右上角 ⭐ **Star** 支持开源！
