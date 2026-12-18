@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moss 活体动画原型</title>
+  <style>
+    :root {
+      --bg-top: #141824;
+      --bg-bot: #0c0f17;
+      --panel-bg: rgba(24, 29, 44, 0.72);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --text-main: #f3f5fb;
+      --text-dim: #9aa4bf;
+      --accent: #f4b183;
+      --accent-2: #7ce8c8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 50% 38%, rgba(244, 177, 131, 0.14), transparent 46%),
+        radial-gradient(circle at 75% 20%, rgba(124, 232, 200, 0.08), transparent 40%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      transition: background 0.6s ease;
+    }
+
+    body.light-theme {
+      --bg-top: #faf5ee;
+      --bg-bot: #efe6da;
+      --panel-bg: rgba(255, 252, 247, 0.8);
+      --panel-border: rgba(94, 64, 46, 0.12);
+      --text-main: #3c2920;
+      --text-dim: #8a6f60;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(255, 214, 170, 0.45), transparent 50%),
+        radial-gradient(circle at 80% 15%, rgba(154, 236, 210, 0.25), transparent 42%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #stage:active {
+      cursor: grabbing;
+    }
+
+    /* Top bar */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .brand {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 10px var(--accent-2);
+      animation: pulse 2.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.7; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+
+    .name-btn {
+      background: none;
+      border: none;
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 4px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .name-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .name-hint {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-dim);
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(16px);
+      transition: transform 0.15s ease, background 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .icon-btn:hover {
+      transform: translateY(-1px);
+      background: rgba(244, 177, 131, 0.2);
+    }
+
+    .icon-btn.active {
+      background: rgba(124, 232, 200, 0.24);
+      border-color: rgba(124, 232, 200, 0.55);
+    }
+
+    /* Speech bubble */
+    .speech-bubble {
+      position: fixed;
+      left: 50%;
+      top: max(96px, 13%);
+      transform: translate(-50%, 8px) scale(0.94);
+      max-width: min(440px, 86vw);
+      padding: 13px 18px;
+      border-radius: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+      font-size: 14px;
+      line-height: 1.55;
+      text-align: center;
+      color: var(--text-main);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1.2, 0.36, 1);
+      z-index: 9;
+    }
+
+    .speech-bubble.visible {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    .speech-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 3px;
+      letter-spacing: 0.04em;
+    }
+
+    /* Bottom control dock */
+    .dock {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: min(760px, 94vw);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .dock-row {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+    }
+
+    .pill {
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    body.light-theme .pill {
+      background: rgba(94, 64, 46, 0.07);
+    }
+
+    .pill:hover {
+      background: rgba(244, 177, 131, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .pill.active {
+      background: linear-gradient(135deg, rgba(244, 177, 131, 0.34), rgba(124, 232, 200, 0.26));
+      border-color: rgba(244, 177, 131, 0.65);
+    }
+
+    .pill.primary {
+      background: linear-gradient(135deg, #f2a679, #e5885a);
+      color: #fff;
+    }
+
+    .pill.primary:hover {
+      filter: brightness(1.06);
+    }
+
+    .hint-strip {
+      font-size: 12px;
+      color: var(--text-dim);
+      text-align: center;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Onboarding modal for custom name */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 18, 0.62);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal {
+      width: min(380px, 90vw);
+      padding: 24px 22px 20px;
+      border-radius: 24px;
+      background: #1b2133;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      color: #f3f5fb;
+      text-align: center;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+
+    .modal p {
+      font-size: 13px;
+      color: #9aa4bf;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
+    .modal input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: center;
+      outline: none;
+      margin-bottom: 14px;
+    }
+
+    .modal input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(244, 177, 131, 0.22);
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div class="top-bar">
+    <div class="brand">
+      <span class="status-dot" id="statusDot"></span>
+      <button class="name-btn" id="renameBtn" title="点击自定义名字">
+        <span id="petNameLabel">Moss</span>
+        <span class="name-hint">✎ 改名</span>
+      </button>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="skinBtn">质感：焦糖软胶</button>
+      <button class="icon-btn" id="micBtn">🎙 声波互动</button>
+      <button class="icon-btn" id="soundBtn">🔊 音效开</button>
+      <button class="icon-btn" id="themeBtn">☀ 浅色</button>
+    </div>
+  </div>
+
+  <div class="speech-bubble" id="speechBubble">
+    <div class="speech-tag" id="speechTag">Moss · 主动冒泡</div>
+    <div id="speechText">嗨！戳戳我、拎起我晃一晃，或者打开声波互动跟我说话试试~</div>
+  </div>
+
+  <div class="dock">
+    <div class="dock-row">
+      <button class="pill active" data-mood="idle">待机呼吸</button>
+      <button class="pill" data-mood="listening">凑近倾听</button>
+      <button class="pill" data-mood="thinking">歪头思考</button>
+      <button class="pill" data-mood="happy">开心说话</button>
+      <button class="pill" data-mood="alert">主动提醒</button>
+      <button class="pill" data-mood="sleepy">融化打盹</button>
+      <button class="pill primary" id="demoTalkBtn">▶ 模拟主动汇报</button>
+    </div>
+    <div class="hint-strip">
+      💡 2D 可爱画风 × 3D 立体光影 × 全程物理连续动画 — 移动鼠标看 3D 视差转头 · 点击戳一戳 · 按住拖拽拎起来晃一晃
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="nameModal">
+    <div class="modal">
+      <h2>给你的数字生命起个名字</h2>
+      <p>以后它会用这个名字陪伴你、主动提醒你、帮你操作电脑与手机。</p>
+      <input id="nameInput" type="text" maxlength="16" value="Moss" placeholder="输入你喜欢的名字..." />
+      <div class="modal-actions">
+        <button class="pill" id="cancelNameBtn">先用默认</button>
+        <button class="pill primary" id="saveNameBtn">就叫它！</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+
+      // --- Safe storage helper (works in sandboxed iframes too!) ---
+      function safeGet(key, fallback) {
+        try { return window.localStorage.getItem(key) || fallback; }
+        catch (_) { return fallback; }
+      }
+      function safeSet(key, val) {
+        try { window.localStorage.setItem(key, val); }
+        catch (_) { /* sandboxed iframe fallback */ }
+      }
+
+      // --- State & Customization ---
+      let petName = safeGet('moss_pet_name', 'Moss');
+      const petNameLabel = document.getElementById('petNameLabel');
+      const speechBubble = document.getElementById('speechBubble');
+      const speechTag = document.getElementById('speechTag');
+      const speechText = document.getElementById('speechText');
+      const statusDot = document.getElementById('statusDot');
+
+      function applyPetName(name) {
+        petName = (name || 'Moss').trim() || 'Moss';
+        safeSet('moss_pet_name', petName);
+        petNameLabel.textContent = petName;
+        document.title = `${petName} · 活体动画原型`;
+      }
+      applyPetName(petName);
+
+      // Skins: 2D kawaii charm + 3D tactile material lighting
+      const SKINS = [
+        {
+          id: 'caramel',
+          label: '焦糖软胶',
+          baseDark: '#7a4526',
+          baseMid: '#b56e40',
+          baseLight: '#e3a16e',
+          spec: 'rgba(255, 240, 220, 0.72)',
+          rim: 'rgba(255, 212, 165, 0.55)',
+          outline: '#562d18',
+          cheek: 'rgba(255, 118, 128, 0.58)',
+          innerGlow: 'rgba(255, 198, 130, 0.25)',
+          sprout: '#6fe8b6',
+          sproutDark: '#2fa67b',
+          translucent: false
+        },
+        {
+          id: 'jelly',
+          label: '琥珀果冻',
+          baseDark: '#8c5328',
+          baseMid: '#cf8846',
+          baseLight: '#ffd399',
+          spec: 'rgba(255, 250, 240, 0.92)',
+          rim: 'rgba(255, 232, 192, 0.85)',
+          outline: 'rgba(116, 67, 32, 0.65)',
+          cheek: 'rgba(255, 122, 136, 0.68)',
+          innerGlow: 'rgba(255, 224, 155, 0.58)',
+          sprout: '#80f5cf',
+          sproutDark: '#3bc297',
+          translucent: true
+        },
+        {
+          id: 'strawberry',
+          label: '草莓奶油',
+          baseDark: '#b25874',
+          baseMid: '#e68aa6',
+          baseLight: '#ffd0de',
+          spec: 'rgba(255, 248, 252, 0.82)',
+          rim: 'rgba(255, 222, 235, 0.72)',
+          outline: '#7d344c',
+          cheek: 'rgba(255, 92, 132, 0.52)',
+          innerGlow: 'rgba(255, 200, 220, 0.35)',
+          sprout: '#9bf0a8',
+          sproutDark: '#4cb565',
+          translucent: false
+        }
+      ];
+      let skinIndex = 0;
+
+      // --- Soft Web Audio Synthesizer (squishy micro-SFX) ---
+      let soundOn = true;
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      }
+
+      function playSquish(pitch = 420, dur = 0.14) {
+        if (!soundOn) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch * 0.72, now);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 1.38, now + dur * 0.45);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 0.92, now + dur);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+
+      function playChime() {
+        if (!soundOn) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        [587.33, 880].forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + idx * 0.09);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+          gain.gain.linearRampToValueAtTime(0.08, now + idx * 0.09 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.28);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.3);
+        });
+      }
+
+      // --- Optional Microphone Real-Time Voice Reactivity ---
+      let micActive = false;
+      let micAnalyser = null;
+      let micData = null;
+      let micStream = null;
+
+      async function toggleMic() {
+        const btn = document.getElementById('micBtn');
+        if (micActive) {
+          micActive = false;
+          if (micStream) micStream.getTracks().forEach(t => t.stop());
+          micStream = null;
+          micAnalyser = null;
+          btn.classList.remove('active');
+          btn.textContent = '🎙 声波互动';
+          setMood('idle');
+          return;
+        }
+        try {
+          ensureAudio();
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const src = audioCtx.createMediaStreamSource(micStream);
+          micAnalyser = audioCtx.createAnalyser();
+          micAnalyser.fftSize = 256;
+          micData = new Uint8Array(micAnalyser.frequencyBinCount);
+          src.connect(micAnalyser);
+          micActive = true;
+          btn.classList.add('active');
+          btn.textContent = '🎙 正在聆听';
+          setMood('listening');
+          showSpeech('声波联动已开启', '对着麦克风说几句话，我会跟着你的声音实时抬头、眨眼和呼吸律动！', 4200);
+        } catch (err) {
+          showSpeech('麦克风未授权', '浏览器没有允许麦克风权限，你也可以点下方「模拟主动汇报」体验语音联动！', 3800);
+        }
+      }
+
+      // --- Spring Physics Helper ---
+      function makeSpring(val = 0, stiffness = 150, damping = 14) {
+        return { v: val, vel: 0, target: val, k: stiffness, d: damping };
+      }
+
+      function stepSpring(s, dt) {
+        const force = (s.target - s.v) * s.k;
+        s.vel += force * dt;
+        s.vel *= Math.exp(-s.d * dt);
+        s.v += s.vel * dt;
+        return s.v;
+      }
+
+      // --- Character Continuous Animation State ---
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Core spatial & soft-body springs
+      const posX = makeSpring(0, 95, 11);
+      const posY = makeSpring(0, 110, 10);
+      const squash = makeSpring(1, 210, 11); // >1 tall/stretch, <1 flat/squash
+      const tilt = makeSpring(0, 120, 10);
+      const lookX = makeSpring(0, 75, 11);
+      const lookY = makeSpring(0, 75, 11);
+
+      // Cascading 3-tier inertia springs (gives authentic living jiggle!)
+      const midLagX = makeSpring(0, 160, 10);
+      const topLagX = makeSpring(0, 130, 8.5);
+      const tipLagX = makeSpring(0, 105, 7);
+      const sproutLag = makeSpring(0, 115, 6.5);
+
+      // Continuous blended facial parameters
+      const eyeOpen = makeSpring(1, 280, 18);
+      const eyeSmile = makeSpring(0, 140, 13);   // 0 normal -> 1 crescent happy
+      const eyeCurious = makeSpring(0, 140, 13); // pupil dilation & head tilt
+      const mouthOpen = makeSpring(0.08, 220, 14);
+      const mouthSmile = makeSpring(0.65, 120, 12);
+      const blushLevel = makeSpring(0.45, 90, 12);
+      const glowHueBlend = makeSpring(0, 60, 10); // 0 warm gold, 1 cyan listening
+
+      let mood = 'idle';
+      let isDragging = false;
+      let dragOffsetX = 0;
+      let dragOffsetY = 0;
+      let pointerX = width * 0.5;
+      let pointerY = height * 0.5;
+      let lastPointerMove = performance.now();
+      let pointerDownTime = 0;
+      let pointerDownX = 0;
+      let pointerDownY = 0;
+
+      // Autonomous organic micro-behaviors
+      let nextBlinkAt = performance.now() + 2400;
+      let blinkPhase = 0;
+      let nextWanderAt = performance.now() + 3000;
+      let wanderX = 0;
+      let wanderY = 0;
+      let nextFidgetAt = performance.now() + 5500;
+
+      // Speech / proactive demo engine
+      let demoSpeaking = false;
+      let demoEnergy = 0;
+      let demoTimer = null;
+      let bubbleTimer = null;
+
+      // Ambient particles (sparkles, Zzz, musical notes, thought bubbles)
+      const particles = [];
+      function spawnParticle(type, x, y) {
+        particles.push({
+          type,
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 38,
+          vy: -28 - Math.random() * 42,
+          life: 1,
+          decay: 0.65 + Math.random() * 0.45,
+          size: 8 + Math.random() * 8,
+          rot: (Math.random() - 0.5) * 0.6
+        });
+      }
+
+      function showSpeech(tag, text, duration = 4000) {
+        speechTag.textContent = `${petName} · ${tag}`;
+        speechText.textContent = text;
+        speechBubble.classList.add('visible');
+        clearTimeout(bubbleTimer);
+        if (duration > 0) {
+          bubbleTimer = setTimeout(() => {
+            speechBubble.classList.remove('visible');
+          }, duration);
+        }
+      }
+
+      function setMood(nextMood) {
+        mood = nextMood;
+        document.querySelectorAll('.pill[data-mood]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.mood === mood);
+        });
+
+        // Update top status dot color
+        const dotColors = {
+          idle: '#7ce8c8',
+          listening: '#63d8ff',
+          thinking: '#c7a4ff',
+          happy: '#ffb870',
+          alert: '#ff8a7a',
+          sleepy: '#8e9ab8'
+        };
+        const c = dotColors[mood] || '#7ce8c8';
+        statusDot.style.background = c;
+        statusDot.style.boxShadow = `0 0 10px ${c}`;
+
+        // Immediate playful physical impulse on mood shift
+        if (mood === 'alert') {
+          posY.vel -= 420;
+          squash.vel += 2.6;
+          playChime();
+          const cx = width * 0.5 + posX.v;
+          const cy = height * 0.52 + posY.v - 110;
+          for (let i = 0; i < 6; i++) spawnParticle('star', cx + (Math.random() - 0.5) * 110, cy);
+        } else if (mood === 'happy') {
+          squash.vel += 2.0;
+          playSquish(520, 0.14);
+        } else if (mood === 'listening') {
+          squash.vel += 1.2;
+          playSquish(460, 0.11);
+        } else if (mood === 'sleepy') {
+          squash.vel -= 1.4;
+        }
+      }
+
+      // --- Simulated Proactive Check-In (like the robot in user's video!) ---
+      function runProactiveDemo() {
+        clearTimeout(demoTimer);
+        demoSpeaking = true;
+        setMood('alert');
+        const lines = [
+          {
+            mood: 'alert',
+            tag: '主动冒泡',
+            text: `嗨！我是 ${petName}，现在已经忙了一阵啦，刚才的方案进度我帮你盯好了，要不要顺手推进一下？`,
+            ms: 3600
+          },
+          {
+            mood: 'thinking',
+            tag: '主动建议',
+            text: `我这边不仅能查进度，以后接上电脑和手机权限，你只要点个头，我就能直接帮你把截止时间改好！`,
+            ms: 3900
+          },
+          {
+            mood: 'happy',
+            tag: '随时待命',
+            text: `怎么样，这种 2D 画风 + 3D 软弹质感的全程活体动画，是不是比死板聊天框有灵魂多啦？`,
+            ms: 3600
+          }
+        ];
+
+        let idx = 0;
+        function nextLine() {
+          if (idx >= lines.length) {
+            demoSpeaking = false;
+            demoEnergy = 0;
+            setMood('idle');
+            return;
+          }
+          const item = lines[idx++];
+          setMood(item.mood);
+          showSpeech(item.tag, item.text, item.ms + 300);
+          demoTimer = setTimeout(nextLine, item.ms);
+        }
+        nextLine();
+      }
+
+      // --- Pointer Interactions (Poke, Pet, Pick Up & Drag!) ---
+      function getPetCenter() {
+        return { x: width * 0.5 + posX.v, y: height * 0.54 + posY.v };
+      }
+
+      function hitTest(x, y) {
+        const c = getPetCenter();
+        const dx = x - c.x;
+        const dy = y - (c.y - 18);
+        return Math.hypot(dx, dy) < 125;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        lastPointerMove = performance.now();
+        pointerDownTime = performance.now();
+        pointerDownX = e.clientX;
+        pointerDownY = e.clientY;
+
+        if (hitTest(e.clientX, e.clientY)) {
+          isDragging = true;
+          const c = getPetCenter();
+          dragOffsetX = c.x - e.clientX;
+          dragOffsetY = c.y - e.clientY;
+          squash.vel += 2.4;
+          playSquish(480, 0.12);
+          try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        lastPointerMove = performance.now();
+
+        if (isDragging) {
+          const tx = e.clientX + dragOffsetX - width * 0.5;
+          const ty = e.clientY + dragOffsetY - height * 0.54;
+          const dx = tx - posX.target;
+          posX.target = Math.max(-width * 0.34, Math.min(width * 0.34, tx));
+          posY.target = Math.max(-height * 0.28, Math.min(height * 0.2, ty));
+          tilt.vel += dx * 0.06;
+        }
+      });
+
+      function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        const heldMs = performance.now() - pointerDownTime;
+        const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+
+        // Return smoothly to stage center (like hovering companion)
+        posX.target = 0;
+        posY.target = 0;
+
+        if (heldMs < 260 && moved < 14) {
+          // It's a POKE! Squish flat & giggle!
+          squash.vel -= 4.8;
+          posY.vel += 120;
+          tilt.vel += (e.clientX < getPetCenter().x ? 1 : -1) * 5.2;
+          blushLevel.v = 1.0;
+          eyeSmile.v = 1.0;
+          playSquish(580, 0.16);
+          const c = getPetCenter();
+          for (let i = 0; i < 5; i++) {
+            spawnParticle('heart', c.x + (Math.random() - 0.5) * 90, c.y - 75);
+          }
+          const pokes = [
+            '嘿嘿，好痒呀！',
+            '软乎乎的吧？我全身都是实时弹簧物理哦~',
+            '别光戳我，快安排点活给我干！',
+            `在呢在呢，${petName} 随时听候差遣！`
+          ];
+          showSpeech('被戳了一下', pokes[Math.floor(Math.random() * pokes.length)], 2600);
+        } else {
+          // Dropped after dragging — bouncy landing!
+          squash.vel -= 3.8;
+          playSquish(340, 0.17);
+        }
+      }
+
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // --- Drawing Utilities: 2D Kawaii Silhouette + Rich 3D Volumetric Shading ---
+      function drawVolumetricBlob(cx, cy, rx, ry, skin, lightShiftX, lightShiftY, tierIndex) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Build organic pillowy silhouette (wider toward lower belly, soft rounded sides)
+        ctx.beginPath();
+        ctx.moveTo(0, -ry);
+        ctx.bezierCurveTo(rx * 0.76, -ry, rx * 1.05, -ry * 0.25, rx, ry * 0.16);
+        ctx.bezierCurveTo(rx * 0.96, ry * 0.88, rx * 0.55, ry, 0, ry);
+        ctx.bezierCurveTo(-rx * 0.55, ry, -rx * 0.96, ry * 0.88, -rx, ry * 0.16);
+        ctx.bezierCurveTo(-rx * 1.05, -ry * 0.25, -rx * 0.76, -ry, 0, -ry);
+        ctx.closePath();
+
+        // 3D directional volumetric radial gradient
+        const gx = -rx * 0.28 + lightShiftX * rx * 0.28;
+        const gy = -ry * 0.36 + lightShiftY * ry * 0.2;
+        const grad = ctx.createRadialGradient(gx, gy, rx * 0.08, 0, ry * 0.1, rx * 1.25);
+        grad.addColorStop(0, skin.baseLight);
+        grad.addColorStop(0.56, skin.baseMid);
+        grad.addColorStop(1, skin.baseDark);
+
+        ctx.fillStyle = grad;
+        if (skin.translucent) {
+          ctx.globalAlpha = 0.9;
+        }
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Inner living core glow (stronger in jelly skin or listening mode)
+        const coreStrength = (skin.translucent ? 0.85 : 0.32) + glowHueBlend.v * 0.4;
+        const coreGrad = ctx.createRadialGradient(0, ry * 0.12, 4, 0, ry * 0.12, rx * 0.85);
+        if (glowHueBlend.v > 0.35) {
+          coreGrad.addColorStop(0, `rgba(120, 232, 255, ${0.42 * coreStrength})`);
+          coreGrad.addColorStop(1, 'rgba(120, 232, 255, 0)');
+        } else {
+          coreGrad.addColorStop(0, skin.innerGlow);
+          coreGrad.addColorStop(1, 'rgba(255, 220, 160, 0)');
+        }
+        ctx.fillStyle = coreGrad;
+        ctx.fill();
+
+        // Soft top-left 3D specular sheen (jelly / vinyl tactile shine)
+        ctx.save();
+        ctx.translate(-rx * 0.34 + lightShiftX * 12, -ry * 0.36 + lightShiftY * 6);
+        ctx.rotate(-0.34);
+        const specGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, rx * 0.34);
+        specGrad.addColorStop(0, skin.spec);
+        specGrad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = specGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.32, ry * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Bottom bounce rim light (3D ambient environment reflection)
+        ctx.save();
+        ctx.clip();
+        ctx.beginPath();
+        ctx.ellipse(0, ry * 1.05, rx * 0.82, ry * 0.34, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = skin.rim;
+        ctx.lineWidth = tierIndex === 0 ? 7 : 5;
+        ctx.filter = 'blur(3px)';
+        ctx.stroke();
+        ctx.filter = 'none';
+        ctx.restore();
+
+        // Clean warm 2D toon outline
+        ctx.strokeStyle = skin.outline;
+        ctx.lineWidth = skin.translucent ? 2.2 : 3.4;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawSwirlTip(cx, cy, tipShift, skin, lightShiftX) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        ctx.beginPath();
+        ctx.moveTo(-42, 16);
+        ctx.bezierCurveTo(-40, -14, -14, -26, 2 + tipShift * 0.45, -48);
+        ctx.bezierCurveTo(10 + tipShift * 0.85, -62, 6 + tipShift, -70, -4 + tipShift * 1.05, -74);
+        ctx.bezierCurveTo(22 + tipShift * 0.65, -64, 34 + tipShift * 0.3, -36, 40, -4);
+        ctx.bezierCurveTo(44, 16, 26, 26, 0, 26);
+        ctx.bezierCurveTo(-28, 26, -44, 24, -42, 16);
+        ctx.closePath();
+
+        const grad = ctx.createRadialGradient(-10 + lightShiftX * 14, -28, 4, 2, -10, 56);
+        grad.addColorStop(0, skin.baseLight);
+        grad.addColorStop(0.58, skin.baseMid);
+        grad.addColorStop(1, skin.baseDark);
+        ctx.fillStyle = grad;
+        if (skin.translucent) ctx.globalAlpha = 0.9;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Specular highlight along curl
+        ctx.beginPath();
+        ctx.moveTo(-16 + lightShiftX * 4, 4);
+        ctx.quadraticCurveTo(-8 + tipShift * 0.35, -26, 4 + tipShift * 0.6, -44);
+        ctx.strokeStyle = skin.spec;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Warm 2D toon outline
+        ctx.beginPath();
+        ctx.moveTo(-42, 16);
+        ctx.bezierCurveTo(-40, -14, -14, -26, 2 + tipShift * 0.45, -48);
+        ctx.bezierCurveTo(10 + tipShift * 0.85, -62, 6 + tipShift, -70, -4 + tipShift * 1.05, -74);
+        ctx.bezierCurveTo(22 + tipShift * 0.65, -64, 34 + tipShift * 0.3, -36, 40, -4);
+        ctx.bezierCurveTo(44, 16, 26, 26, 0, 26);
+        ctx.bezierCurveTo(-28, 26, -44, 24, -42, 16);
+        ctx.strokeStyle = skin.outline;
+        ctx.lineWidth = skin.translucent ? 2.1 : 3.2;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawSprout(x, y, bend, skin, t) {
+        ctx.save();
+        ctx.translate(x, y);
+        const sway = bend * 0.045 + Math.sin(t * 2.6) * 0.06;
+        ctx.rotate(sway);
+
+        // Soft bioluminescent aura (Moss signature!)
+        const aura = ctx.createRadialGradient(4, -24, 2, 4, -24, 30);
+        aura.addColorStop(0, 'rgba(111, 232, 182, 0.45)');
+        aura.addColorStop(1, 'rgba(111, 232, 182, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(4, -24, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Stem
+        ctx.beginPath();
+        ctx.moveTo(0, 2);
+        ctx.quadraticCurveTo(3 + bend * 0.15, -14, 5 + bend * 0.25, -24);
+        ctx.strokeStyle = skin.sproutDark;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Two glossy little leaves
+        function leaf(lx, ly, angle, rx, ry) {
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(angle);
+          const lg = ctx.createLinearGradient(-rx, -ry, rx, ry);
+          lg.addColorStop(0, '#c8ffea');
+          lg.addColorStop(0.5, skin.sprout);
+          lg.addColorStop(1, skin.sproutDark);
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.ellipse(rx * 0.7, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#207557';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+        leaf(4 + bend * 0.22, -23, -0.52 + sway * 0.4, 12, 6.5);
+        leaf(4 + bend * 0.22, -22, -2.55 - sway * 0.4, 10, 5.5);
+
+        ctx.restore();
+      }
+
+      function drawCapsulePath(x, y, w, h, r) {
+        const rr = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.lineTo(x + w - rr, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+        ctx.lineTo(x + w, y + h - rr);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+        ctx.lineTo(x + rr, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+        ctx.lineTo(x, y + rr);
+        ctx.quadraticCurveTo(x, y, x + rr, y);
+        ctx.closePath();
+      }
+
+      function drawLimb(x, y, angle, len, thick, skin) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+
+        const g = ctx.createLinearGradient(-thick, 0, thick, len);
+        g.addColorStop(0, skin.baseLight);
+        g.addColorStop(0.6, skin.baseMid);
+        g.addColorStop(1, skin.baseDark);
+
+        drawCapsulePath(-thick * 0.5, -thick * 0.35, thick, len, thick * 0.5);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = skin.outline;
+        ctx.lineWidth = skin.translucent ? 2 : 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawEye(cx, cy, pupilX, pupilY, openness, smileAmt, curiousAmt, skin) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Crescent laughing eye when smileAmt is high
+        if (smileAmt > 0.55) {
+          const arcScale = (smileAmt - 0.55) / 0.45;
+          ctx.strokeStyle = '#361c12';
+          ctx.lineWidth = 5.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 6, 14, Math.PI * (1.14 - 0.06 * arcScale), Math.PI * (1.86 + 0.06 * arcScale));
+          ctx.stroke();
+
+          // Warm inner highlight under crescent
+          ctx.strokeStyle = 'rgba(255, 240, 215, 0.5)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 9, 12, Math.PI * 1.2, Math.PI * 1.8);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Sleepy closed line
+        if (openness < 0.14) {
+          ctx.strokeStyle = '#361c12';
+          ctx.lineWidth = 4.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-13, 2);
+          ctx.quadraticCurveTo(0, 8, 13, 2);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const r = 17.5 + curiousAmt * 2.2;
+        const ry = r * Math.max(0.16, openness);
+
+        // Outer luminous sclera / soft rim (makes eyes pop with life!)
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
+        ctx.fillStyle = skin.translucent ? 'rgba(255, 252, 242, 0.94)' : '#fff9f2';
+        ctx.fill();
+
+        ctx.save();
+        ctx.clip();
+
+        // Rich dark glossy iris + 3D parallax pupil
+        const px = pupilX * 6.5;
+        const py = pupilY * 5.2;
+        const irisR = r * (0.82 + curiousAmt * 0.08);
+        const irisGrad = ctx.createRadialGradient(px - 3, py - 4, 2, px, py, irisR);
+        irisGrad.addColorStop(0, '#5a3322');
+        irisGrad.addColorStop(0.55, '#2c150c');
+        irisGrad.addColorStop(1, '#1a0b06');
+
+        ctx.beginPath();
+        ctx.arc(px, py, irisR, 0, Math.PI * 2);
+        ctx.fillStyle = irisGrad;
+        ctx.fill();
+
+        // Warm bottom iris crescent glow (anime/Pixar soulful eye trick)
+        ctx.beginPath();
+        ctx.arc(px, py + irisR * 0.34, irisR * 0.56, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.fillStyle = glowHueBlend.v > 0.4 ? 'rgba(130, 238, 255, 0.55)' : 'rgba(255, 196, 128, 0.48)';
+        ctx.fill();
+
+        // Primary sparkling specular highlight
+        ctx.beginPath();
+        ctx.ellipse(px - irisR * 0.32, py - irisR * 0.34, irisR * 0.32, irisR * 0.25, -0.35, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        // Secondary tiny sparkle
+        ctx.beginPath();
+        ctx.arc(px + irisR * 0.34, py + irisR * 0.26, irisR * 0.13, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.fill();
+
+        ctx.restore();
+
+        // Crisp subtle eye contour
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = skin.outline;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawMouth(cx, cy, openAmt, smileAmt) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.strokeStyle = '#401e14';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (openAmt > 0.18) {
+          const w = 10 + openAmt * 9;
+          const h = 5 + openAmt * 14;
+          ctx.beginPath();
+          ctx.moveTo(-w, -1);
+          ctx.quadraticCurveTo(0, 2 - smileAmt * 3, w, -1);
+          ctx.bezierCurveTo(w * 0.9, h, -w * 0.9, h, -w, -1);
+          ctx.closePath();
+          ctx.fillStyle = '#8b2f35';
+          ctx.fill();
+
+          // Cute pink tongue inside
+          ctx.save();
+          ctx.clip();
+          ctx.beginPath();
+          ctx.ellipse(0, h * 0.85, w * 0.65, h * 0.55, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#ff8da1';
+          ctx.fill();
+          ctx.restore();
+
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        } else {
+          // Continuous smile/neutral/curious curve
+          const curve = (smileAmt - 0.3) * 14;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(-10, 0);
+          ctx.quadraticCurveTo(0, curve, 10, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // --- Main 60fps Continuous Living Animation Loop ---
+      let lastTime = performance.now();
+
+      function tick(now) {
+        const dt = Math.min(0.035, (now - lastTime) / 1000);
+        lastTime = now;
+        const t = now / 1000;
+
+        // 1. Live audio energy (mic OR simulated proactive speech)
+        let voiceEnergy = 0;
+        if (micActive && micAnalyser && micData) {
+          micAnalyser.getByteFrequencyData(micData);
+          let sum = 0;
+          for (let i = 2; i < 42; i++) sum += micData[i];
+          const avg = sum / 40 / 255;
+          voiceEnergy = Math.max(0, (avg - 0.08) * 2.6);
+          voiceEnergy = Math.min(1, voiceEnergy);
+        } else if (demoSpeaking) {
+          // Organic syllable-like modulation
+          const syllable =
+            Math.max(0, Math.sin(t * 14.5) * 0.55 + Math.sin(t * 23.1) * 0.3 + Math.sin(t * 7.2) * 0.25);
+          demoEnergy += (syllable - demoEnergy) * 0.35;
+          voiceEnergy = demoEnergy;
+        }
+
+        // 2. Autonomous natural micro-behaviors (so it NEVER looks static)
+        if (now > nextBlinkAt) {
+          blinkPhase = 1;
+          const doubleBlink = Math.random() < 0.22;
+          nextBlinkAt = now + (doubleBlink ? 240 : 2100 + Math.random() * 3200);
+        }
+        if (blinkPhase > 0) {
+          blinkPhase = Math.max(0, blinkPhase - dt * 9.5);
+        }
+
+        if (now > nextWanderAt) {
+          wanderX = (Math.random() - 0.5) * 0.9;
+          wanderY = (Math.random() - 0.5) * 0.55;
+          nextWanderAt = now + 2200 + Math.random() * 2600;
+        }
+
+        if (now > nextFidgetAt && !isDragging && mood === 'idle') {
+          squash.vel += 0.9;
+          tilt.vel += (Math.random() - 0.5) * 2.2;
+          nextFidgetAt = now + 4500 + Math.random() * 4500;
+        }
+
+        // 3. Target parameters driven by mood + continuous breathing + voice
+        const idleSince = now - lastPointerMove;
+        const center = getPetCenter();
+        let targetLookX = 0;
+        let targetLookY = 0;
+
+        if (idleSince < 4500 || isDragging) {
+          targetLookX = Math.max(-1, Math.min(1, (pointerX - center.x) / 260));
+          targetLookY = Math.max(-1, Math.min(1, (pointerY - center.y) / 220));
+        } else {
+          targetLookX = wanderX;
+          targetLookY = wanderY;
+        }
+
+        // Mood continuous overlays
+        let targetSquash = 1 + Math.sin(t * 2.7) * 0.032; // perpetual organic breathing
+        let targetTilt = Math.sin(t * 1.45) * 0.035 + targetLookX * 0.08;
+        let targetEyeOpen = 1 - Math.sin(blinkPhase * Math.PI) * 0.95;
+        let targetEyeSmile = 0;
+        let targetEyeCurious = 0;
+        let targetMouthOpen = 0.06;
+        let targetMouthSmile = 0.65;
+        let targetBlush = 0.46;
+        let targetGlowBlue = 0;
+        let hoverBob = Math.sin(t * 2.3) * 6;
+
+        if (mood === 'listening') {
+          targetSquash = 1.04 + Math.sin(t * 4.2) * 0.025 + voiceEnergy * 0.08;
+          targetTilt = 0.1 + targetLookX * 0.1;
+          targetEyeCurious = 0.85 + voiceEnergy * 0.35;
+          targetMouthOpen = 0.08 + voiceEnergy * 0.35;
+          targetMouthSmile = 0.55;
+          targetGlowBlue = 1;
+          hoverBob = Math.sin(t * 3.8) * 8 - 8 - voiceEnergy * 10;
+        } else if (mood === 'thinking') {
+          targetLookX = 0.55 + Math.sin(t * 1.2) * 0.2;
+          targetLookY = -0.65;
+          targetTilt = -0.15 + Math.sin(t * 1.6) * 0.04;
+          targetEyeOpen = Math.min(targetEyeOpen, 0.86);
+          targetMouthOpen = 0.04;
+          targetMouthSmile = 0.22;
+          hoverBob = Math.sin(t * 1.9) * 5;
+          if (Math.random() < 0.035) {
+            spawnParticle('dot', center.x + 86, center.y - 110);
+          }
+        } else if (mood === 'happy') {
+          targetSquash = 1 + Math.sin(t * 7.5) * 0.055 + voiceEnergy * 0.09;
+          targetTilt = Math.sin(t * 3.8) * 0.09;
+          targetEyeSmile = 0.88;
+          targetMouthOpen = 0.35 + Math.abs(Math.sin(t * 9.2)) * 0.35 + voiceEnergy * 0.45;
+          targetMouthSmile = 1.0;
+          targetBlush = 0.82;
+          hoverBob = -Math.abs(Math.sin(t * 4.6)) * 18;
+        } else if (mood === 'alert') {
+          targetSquash = 1.03 + Math.sin(t * 9.5) * 0.06 + voiceEnergy * 0.08;
+          targetTilt = Math.sin(t * 6.5) * 0.11;
+          targetEyeCurious = 0.65;
+          targetMouthOpen = 0.22 + voiceEnergy * 0.65 + Math.abs(Math.sin(t * 8)) * 0.18;
+          targetMouthSmile = 0.92;
+          targetBlush = 0.72;
+          hoverBob = -Math.abs(Math.sin(t * 6.2)) * 24;
+          if (Math.random() < 0.05) {
+            spawnParticle('star', center.x + (Math.random() - 0.5) * 140, center.y - 105);
+          }
+        } else if (mood === 'sleepy') {
+          targetSquash = 0.84 + Math.sin(t * 1.35) * 0.028; // squished flat like warm mochi!
+          targetTilt = 0.05;
+          targetEyeOpen = 0.06;
+          targetMouthOpen = 0.04 + Math.max(0, Math.sin(t * 1.35)) * 0.12;
+          targetMouthSmile = 0.45;
+          targetBlush = 0.35;
+          hoverBob = 14 + Math.sin(t * 1.35) * 2;
+          if (Math.random() < 0.025) {
+            spawnParticle('zzz', center.x + 58, center.y - 88);
+          }
+        }
+
+        // Override mouth & energy cleanly when live speaking
+        if (voiceEnergy > 0.06) {
+          targetMouthOpen = Math.max(targetMouthOpen, 0.18 + voiceEnergy * 0.82);
+          targetSquash += voiceEnergy * 0.06;
+        }
+
+        if (isDragging) {
+          targetSquash = 1.13;
+          targetEyeCurious = 0.9;
+          targetMouthOpen = 0.32;
+          targetMouthSmile = 0.4;
+          hoverBob = 0;
+        }
+
+        // 4. Step all physics springs
+        squash.target = targetSquash;
+        tilt.target = targetTilt;
+        lookX.target = targetLookX;
+        lookY.target = targetLookY;
+        eyeOpen.target = targetEyeOpen;
+        eyeSmile.target = targetEyeSmile;
+        eyeCurious.target = targetEyeCurious;
+        mouthOpen.target = targetMouthOpen;
+        mouthSmile.target = targetMouthSmile;
+        blushLevel.target = targetBlush;
+        glowHueBlend.target = targetGlowBlue;
+
+        stepSpring(posX, dt);
+        stepSpring(posY, dt);
+        stepSpring(squash, dt);
+        stepSpring(tilt, dt);
+        stepSpring(lookX, dt);
+        stepSpring(lookY, dt);
+        stepSpring(eyeOpen, dt);
+        stepSpring(eyeSmile, dt);
+        stepSpring(eyeCurious, dt);
+        stepSpring(mouthOpen, dt);
+        stepSpring(mouthSmile, dt);
+        stepSpring(blushLevel, dt);
+        stepSpring(glowHueBlend, dt);
+
+        // Cascading secondary soft-body lag up the 3 swirl tiers!
+        const horizVel = posX.vel * 0.025;
+        midLagX.target = lookX.v * 7 - horizVel * 0.5 + tilt.v * 18;
+        topLagX.target = midLagX.v * 1.35 - horizVel * 0.7 + tilt.v * 26;
+        tipLagX.target = topLagX.v * 1.45 - horizVel * 0.95 + Math.sin(t * 3.1) * 4;
+        sproutLag.target = tipLagX.v * 1.2 + Math.sin(t * 4.2) * 6;
+
+        stepSpring(midLagX, dt);
+        stepSpring(topLagX, dt);
+        stepSpring(tipLagX, dt);
+        stepSpring(sproutLag, dt);
+
+        // --- 5. Render Frame ---
+        ctx.clearRect(0, 0, width, height);
+
+        const skin = SKINS[skinIndex];
+        const viewScale = Math.min(1.12, Math.max(0.76, Math.min(width / 340, height / 520)));
+        const cx = width * 0.5 + posX.v;
+        const cy = height * 0.52 + posY.v + hoverBob;
+        const sy = Math.max(0.72, Math.min(1.26, squash.v)) * viewScale;
+        const sx = (1 / Math.sqrt(Math.max(0.72, Math.min(1.26, squash.v)))) * viewScale; // volume-preserving Pixar squash & stretch!
+
+        // Ground floating soft shadow (reacts dynamically to hover height & drag!)
+        const groundY = height * 0.52 + 108 * viewScale;
+        const lift = Math.max(0, groundY - (cy + 88));
+        const shadowScale = Math.max(0.45, 1 - lift / 320);
+        const shadowGrad = ctx.createRadialGradient(cx, groundY, 8, cx, groundY, 108 * shadowScale * sx);
+        shadowGrad.addColorStop(0, `rgba(18, 10, 6, ${0.34 * shadowScale})`);
+        shadowGrad.addColorStop(0.65, `rgba(18, 10, 6, ${0.14 * shadowScale})`);
+        shadowGrad.addColorStop(1, 'rgba(18, 10, 6, 0)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY, 112 * shadowScale * sx, 24 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ambient glow halo behind character (enhances 3D atmospheric depth)
+        const backGlow = ctx.createRadialGradient(cx, cy - 18, 16, cx, cy - 18, 175);
+        if (glowHueBlend.v > 0.35) {
+          backGlow.addColorStop(0, `rgba(105, 224, 255, ${0.22 * glowHueBlend.v})`);
+        } else {
+          backGlow.addColorStop(0, 'rgba(255, 196, 138, 0.18)');
+        }
+        backGlow.addColorStop(1, 'rgba(255, 196, 138, 0)');
+        ctx.fillStyle = backGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 18, 175, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        // Anchor pivot at bottom center so squash feels grounded!
+        ctx.translate(cx, cy + 78);
+        ctx.rotate(tilt.v);
+        ctx.scale(sx, sy);
+        ctx.translate(0, -78);
+
+        const lx = lookX.v;
+        const ly = lookY.v;
+
+        // Cute little feet (kick playfully when picked up or happy!)
+        const kickL = isDragging
+          ? Math.sin(t * 16) * 0.45
+          : mood === 'alert' || mood === 'happy'
+            ? Math.sin(t * 9) * 0.22
+            : Math.sin(t * 2.1) * 0.04;
+        const kickR = isDragging
+          ? -Math.sin(t * 16) * 0.45
+          : mood === 'alert' || mood === 'happy'
+            ? -Math.sin(t * 9) * 0.22
+            : -Math.sin(t * 2.1) * 0.04;
+        if (mood !== 'sleepy') {
+          drawLimb(-36 + lx * 4, 68, 0.08 + kickL, 26, 22, skin);
+          drawLimb(36 + lx * 4, 68, -0.08 + kickR, 26, 22, skin);
+        }
+
+        // Cute stubby gesturing arms (continuous fluid arm expression!)
+        let armL = 0.55 + Math.sin(t * 2.5) * 0.09 + voiceEnergy * 0.55;
+        let armR = -0.55 - Math.sin(t * 2.5 + 0.8) * 0.09 - voiceEnergy * 0.55;
+        if (mood === 'alert' || mood === 'happy') {
+          armL = 2.15 + Math.sin(t * 11) * 0.35;
+          armR = -2.15 - Math.sin(t * 11) * 0.35;
+        } else if (mood === 'thinking') {
+          armL = 0.42;
+          armR = -1.65 + Math.sin(t * 2.4) * 0.08;
+        } else if (mood === 'listening') {
+          armL = 0.92 + voiceEnergy * 0.4;
+          armR = -0.92 - voiceEnergy * 0.4;
+        } else if (mood === 'sleepy') {
+          armL = 0.85;
+          armR = -0.85;
+        } else if (isDragging) {
+          armL = 2.4 + Math.sin(t * 14) * 0.3;
+          armR = -2.4 - Math.sin(t * 14) * 0.3;
+        }
+
+        drawLimb(-86 + midLagX.v * 0.4, 22, armL, 38, 20, skin);
+        drawLimb(86 + midLagX.v * 0.4, 22, armR, 38, 20, skin);
+
+        // --- Tier 1 (Bottom Chubby Base) ---
+        drawVolumetricBlob(0, 34, 96, 52, skin, lx, ly, 0);
+
+        // Soft 3D ambient occlusion shadow cast by Tier 2 onto Tier 1
+        ctx.save();
+        ctx.fillStyle = 'rgba(48, 22, 10, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(midLagX.v * 0.6, -2, 74, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // --- Tier 2 (Middle Swirl — Face lives here with 3D spherical parallax!) ---
+        const midX = midLagX.v * 0.85;
+        const midY = -20 + ly * 5;
+        drawVolumetricBlob(midX, midY, 76, 44, skin, lx, ly, 1);
+
+        // Soft 3D ambient occlusion shadow cast by Tier 3 onto Tier 2
+        ctx.save();
+        ctx.fillStyle = 'rgba(48, 22, 10, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(topLagX.v * 0.85, midY - 34, 48, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // --- Tier 3 (Top Swirl Tip with Whip-Lag Physics) ---
+        const tipX = topLagX.v * 0.9;
+        const tipY = midY - 46 + ly * 4;
+        drawSwirlTip(tipX, tipY, tipLagX.v * 0.8, skin, lx);
+
+        // --- Signature Glowing Sprout ("Moss" digital life antenna!) ---
+        drawSprout(tipX + 20 + tipLagX.v * 0.25, tipY - 32, sproutLag.v, skin, t);
+
+        // --- Expressive Face (3D parallax shifted smoothly across the front curve) ---
+        const faceX = midX + lx * 22;
+        const faceY = midY + 12 + ly * 13;
+
+        // Rosy glowing cheeks
+        ctx.save();
+        ctx.fillStyle = skin.cheek;
+        ctx.globalAlpha = Math.max(0.15, Math.min(1, blushLevel.v));
+        ctx.filter = 'blur(5px)';
+        ctx.beginPath();
+        ctx.ellipse(faceX - 42, faceY + 12, 14, 8.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(faceX + 42, faceY + 12, 14, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.filter = 'none';
+        ctx.restore();
+
+        // Eyes (subtle 3D foreshortening when turning left/right!)
+        const eyeSpacing = 32;
+        drawEye(
+          faceX - eyeSpacing + lx * 3,
+          faceY - 3,
+          lx,
+          ly,
+          eyeOpen.v,
+          eyeSmile.v,
+          eyeCurious.v,
+          skin
+        );
+        drawEye(
+          faceX + eyeSpacing + lx * 3,
+          faceY - 3,
+          lx,
+          ly,
+          eyeOpen.v,
+          eyeSmile.v,
+          eyeCurious.v,
+          skin
+        );
+
+        // Mouth
+        drawMouth(faceX + lx * 2, faceY + 16, mouthOpen.v, mouthSmile.v);
+
+        ctx.restore();
+
+        // 6. Floating emotion particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, p.life * 1.3);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.font = `700 ${Math.round(p.size + 6)}px sans-serif`;
+          ctx.textAlign = 'center';
+          if (p.type === 'heart') {
+            ctx.fillStyle = '#ff85a1';
+            ctx.fillText('♥', 0, 0);
+          } else if (p.type === 'star') {
+            ctx.fillStyle = '#ffd670';
+            ctx.fillText('✦', 0, 0);
+          } else if (p.type === 'zzz') {
+            ctx.fillStyle = '#a9b8e0';
+            ctx.fillText('Z', 0, 0);
+          } else if (p.type === 'dot') {
+            ctx.fillStyle = '#d3c2ff';
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      // --- UI Controls ---
+      document.querySelectorAll('.pill[data-mood]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          demoSpeaking = false;
+          clearTimeout(demoTimer);
+          setMood(btn.dataset.mood);
+        });
+      });
+
+      document.getElementById('demoTalkBtn').addEventListener('click', runProactiveDemo);
+
+      document.getElementById('skinBtn').addEventListener('click', (e) => {
+        skinIndex = (skinIndex + 1) % SKINS.length;
+        e.currentTarget.textContent = `质感：${SKINS[skinIndex].label}`;
+        squash.vel += 2.2;
+        playSquish(500, 0.13);
+      });
+
+      document.getElementById('micBtn').addEventListener('click', toggleMic);
+
+      document.getElementById('soundBtn').addEventListener('click', (e) => {
+        soundOn = !soundOn;
+        e.currentTarget.textContent = soundOn ? '🔊 音效开' : '🔇 音效关';
+        if (soundOn) playSquish(460, 0.1);
+      });
+
+      document.getElementById('themeBtn').addEventListener('click', (e) => {
+        const isLight = document.body.classList.toggle('light-theme');
+        e.currentTarget.textContent = isLight ? '🌙 深色' : '☀ 浅色';
+      });
+
+      // Custom name modal
+      const nameModal = document.getElementById('nameModal');
+      const nameInput = document.getElementById('nameInput');
+
+      function openNameModal() {
+        nameInput.value = petName;
+        nameModal.classList.add('open');
+        setTimeout(() => nameInput.select(), 60);
+      }
+
+      function closeNameModal() {
+        nameModal.classList.remove('open');
+      }
+
+      document.getElementById('renameBtn').addEventListener('click', openNameModal);
+      document.getElementById('cancelNameBtn').addEventListener('click', closeNameModal);
+      document.getElementById('saveNameBtn').addEventListener('click', () => {
+        applyPetName(nameInput.value);
+        closeNameModal();
+        setMood('happy');
+        showSpeech('你好呀！', `太棒了！从现在开始我就叫「${petName}」啦~`, 3200);
+      });
+      nameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.getElementById('saveNameBtn').click();
+      });
+
+      // Greeting on load
+      setTimeout(() => {
+        showSpeech('苏醒啦', `嗨！我是 ${petName}。你可以戳我、拎起我晃一晃，或者点右下角「模拟主动汇报」看看我全程活起来的样子~`, 5200);
+      }, 450);
+    })();
+  </script>
+</body>
+</html>

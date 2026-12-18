@@ -1,0 +1,10 @@
+{
+  "name": "Moss 数字生命",
+  "short_name": "Moss",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "description": "你的痞帅傲娇随身数字生命与主动式智能体伙伴"
+}

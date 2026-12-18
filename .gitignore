@@ -1,0 +1,58 @@
+# ============================================================
+# Voo · 小V Open-Source .gitignore (Strict Secret Protection)
+# ============================================================
+
+# Secrets, credentials & local environment files
+.env
+.env.*
+!.env.example
+mobile/.env
+mobile/.env.*
+!mobile/.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Personal server runtime data & private binaries
+server/data/
+server/bin/
+
+# Android signing keys, certificates & local SDK paths
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+local.properties
+mobile/android/local.properties
+google-services.json
+
+# Release APKs / AABs & build outputs
+release/
+release/*.apk
+*.apk
+*.aab
+dist/
+mobile/dist/
+mobile/dist-flat/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/build/
+
+# Dependencies & vendored third-party repos
+node_modules/
+mobile/node_modules/
+server/node_modules/
+vendor/
+
+# Scratch, logs, OS & IDE files
+scratch/
+tmp/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
