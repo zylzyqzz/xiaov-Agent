@@ -2,6 +2,7 @@ package ai.moss.companion;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -106,6 +107,7 @@ public class MossPhoneBridgePlugin extends Plugin {
     private static final String KEY_ASKED_PREFIX = "asked_";
 
     private static final Object PENDING_PERM_LOCK = new Object();
+    private static volatile MossPhoneBridgePlugin activeInstance = null;
     private static PluginCall pendingAllPermissionsCall = null;
     private static PluginCall pendingSinglePermissionCall = null;
     private static String pendingSinglePermissionKey = null;
@@ -127,6 +129,34 @@ public class MossPhoneBridgePlugin extends Plugin {
     private static final Pattern DIGEST_ALLOW_PATTERN = Pattern.compile(
         "(?i)(快递|取件码|驿站|菜鸟|丰巢|顺丰|京东|中通|圆通|韵达|申通|极兔|航班|高铁|车次|检票|登机|火车|账单|还款|外卖|电影票|提醒|flight|train|package|delivery)"
     );
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = this;
+    }
+
+    public static void notifyNativeScheduleFired(
+        String id,
+        String title,
+        String message,
+        long firedAt
+    ) {
+        MossPhoneBridgePlugin inst = activeInstance;
+        if (inst == null) {
+            return;
+        }
+        try {
+            JSObject data = new JSObject();
+            data.put("id", id != null ? id : "");
+            data.put("title", title != null ? title : "");
+            data.put("message", message != null ? message : "");
+            data.put("firedAt", firedAt);
+            inst.notifyListeners("nativeScheduleFired", data);
+        } catch (Throwable ignored) {
+            // WebView may be suspended or destroyed
+        }
+    }
 
     @PluginMethod
     public void calendarAdd(PluginCall call) {
@@ -1215,6 +1245,214 @@ public class MossPhoneBridgePlugin extends Plugin {
         call.resolve(res);
     }
 
+    @PluginMethod
+    public void syncNativeSchedules(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(
+                MossScheduleAlarmReceiver.PREFS_NAME,
+                Context.MODE_PRIVATE
+            );
+            SharedPreferences.Editor editor = prefs.edit();
+
+            JSObject rawData = call.getData();
+            if (rawData != null && rawData.has("bailianApiKey")) {
+                String apiKey = call.getString("bailianApiKey", "");
+                editor.putString(
+                    MossScheduleAlarmReceiver.KEY_BAILIAN_KEY,
+                    apiKey != null ? apiKey.trim() : ""
+                );
+            }
+            if (rawData != null && rawData.has("voice")) {
+                String voice = call.getString("voice", "");
+                if (!TextUtils.isEmpty(voice)) {
+                    editor.putString(MossScheduleAlarmReceiver.KEY_TTS_VOICE, voice.trim());
+                }
+            }
+            if (rawData != null && rawData.has("voiceOutput")) {
+                Boolean voiceOutput = call.getBoolean("voiceOutput");
+                if (voiceOutput != null) {
+                    editor.putBoolean(MossScheduleAlarmReceiver.KEY_VOICE_OUTPUT, voiceOutput);
+                }
+            }
+
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+
+            int pendingCancelFlags = PendingIntent.FLAG_NO_CREATE;
+            int pendingCreateFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                pendingCancelFlags |= PendingIntent.FLAG_IMMUTABLE;
+                pendingCreateFlags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+
+            // 1. Cancel all previously registered native schedule PendingIntents
+            if (am != null) {
+                String prevIdsRaw = prefs.getString(MossScheduleAlarmReceiver.KEY_REGISTERED_IDS, "[]");
+                try {
+                    JSONArray prevIds = new JSONArray(prevIdsRaw != null ? prevIdsRaw : "[]");
+                    for (int i = 0; i < prevIds.length(); i++) {
+                        String prevId = prevIds.optString(i, "").trim();
+                        if (TextUtils.isEmpty(prevId)) {
+                            continue;
+                        }
+                        int reqCode = MossScheduleAlarmReceiver.computeRequestCode(prevId);
+                        Intent cancelIntent = new Intent(context, MossScheduleAlarmReceiver.class);
+                        cancelIntent.setAction(MossScheduleAlarmReceiver.ACTION_SCHEDULE_ALARM);
+                        PendingIntent existingPi = PendingIntent.getBroadcast(
+                            context,
+                            reqCode,
+                            cancelIntent,
+                            pendingCancelFlags
+                        );
+                        if (existingPi != null) {
+                            am.cancel(existingPi);
+                            existingPi.cancel();
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // Continue scheduling new alarms cleanly
+                }
+            }
+
+            // 2. Register active upcoming schedules via AlarmManager
+            JSArray schedules = call.getArray("schedules");
+            JSONArray registeredIds = new JSONArray();
+            int scheduledCount = 0;
+            long now = System.currentTimeMillis();
+
+            if (am != null && schedules != null) {
+                for (int i = 0; i < schedules.length(); i++) {
+                    JSONObject item = schedules.optJSONObject(i);
+                    if (item == null) {
+                        continue;
+                    }
+                    String id = item.optString("id", "").trim();
+                    boolean active = item.optBoolean("active", false);
+                    if (TextUtils.isEmpty(id) || !active || item.isNull("nextRunAt")) {
+                        continue;
+                    }
+                    long nextRunAt = item.optLong("nextRunAt", 0L);
+                    if (nextRunAt <= now - 5000L) {
+                        continue;
+                    }
+
+                    String title = item.optString("title", "").trim();
+                    String message = item.optString("message", "").trim();
+                    if (TextUtils.isEmpty(message)) {
+                        message = title;
+                    }
+                    if (TextUtils.isEmpty(message)) {
+                        continue;
+                    }
+
+                    long triggerAt = Math.max(now + 1000L, nextRunAt);
+                    int reqCode = MossScheduleAlarmReceiver.computeRequestCode(id);
+
+                    Intent alarmIntent = new Intent(context, MossScheduleAlarmReceiver.class);
+                    alarmIntent.setAction(MossScheduleAlarmReceiver.ACTION_SCHEDULE_ALARM);
+                    alarmIntent.putExtra(MossScheduleAlarmReceiver.EXTRA_SCHEDULE_ID, id);
+                    alarmIntent.putExtra(MossScheduleAlarmReceiver.EXTRA_TITLE, title);
+                    alarmIntent.putExtra(MossScheduleAlarmReceiver.EXTRA_MESSAGE, message);
+                    alarmIntent.putExtra(MossScheduleAlarmReceiver.EXTRA_NEXT_RUN_AT, nextRunAt);
+
+                    PendingIntent pi = PendingIntent.getBroadcast(
+                        context,
+                        reqCode,
+                        alarmIntent,
+                        pendingCreateFlags
+                    );
+
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            if (am.canScheduleExactAlarms()) {
+                                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                            } else {
+                                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                            }
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                        } else {
+                            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                        }
+                        registeredIds.put(id);
+                        scheduledCount++;
+                    } catch (SecurityException se) {
+                        // Fallback to inexact idle-allowed alarm if exact alarm permission is revoked
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                            } else {
+                                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+                            }
+                            registeredIds.put(id);
+                            scheduledCount++;
+                        } catch (Throwable ignoredFallback) {
+                            // Skip un-schedulable entry safely
+                        }
+                    }
+                }
+            }
+
+            editor.putString(MossScheduleAlarmReceiver.KEY_REGISTERED_IDS, registeredIds.toString());
+            editor.apply();
+
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            res.put("scheduledCount", scheduledCount);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Failed to sync native schedules: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void consumeFiredNativeSchedules(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context unavailable");
+            return;
+        }
+        try {
+            JSONArray rawFired = MossScheduleAlarmReceiver.consumeFiredEvents(context);
+            JSArray firedArr = new JSArray();
+            for (int i = 0; i < rawFired.length(); i++) {
+                JSONObject item = rawFired.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                JSObject jsItem = new JSObject();
+                jsItem.put("id", item.optString("id", ""));
+                jsItem.put("title", item.optString("title", ""));
+                jsItem.put("message", item.optString("message", ""));
+                jsItem.put("firedAt", item.optLong("firedAt", 0L));
+                firedArr.put(jsItem);
+            }
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            res.put("fired", firedArr);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Failed to consume fired native schedules: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void stopFloatingPetSpeech(PluginCall call) {
+        try {
+            MossFloatingPetService.stopActiveSpeech();
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Failed to stop floating pet speech: " + e.getMessage(), e);
+        }
+    }
+
     private Intent buildFloatingPetConfigIntent(
         Context context,
         String action,
@@ -2092,6 +2330,9 @@ public class MossPhoneBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         synchronized (PENDING_PERM_LOCK) {
             pendingAllPermissionsCall = null;
             pendingSinglePermissionCall = null;

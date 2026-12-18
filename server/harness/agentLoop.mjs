@@ -231,6 +231,64 @@ function makeTurnId() {
   return `turn_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 }
 
+const STAGE_DIRECTION_KEYWORD_RE =
+  /(?:笑|眨|跳|蹦|歪头|点头|摇头|挥手|搓手|插兜|响指|甩|呆毛|尾巴|鼓肚子|擦汗|害羞|脸红|撇嘴|瞪|眯|凑近|哼|嘿|嘻|噗|咳|叹气|眨巴|拍胸|大拇指|比心|耸肩|托腮|叉腰|哈欠|懒腰|小声|嘀咕|得意|骄傲|开心|兴奋|委屈|认真|偷笑|坏笑|挑眉|墨镜|抱臂|扭|晃|转圈|鞠躬|敬礼|捂嘴|捂脸|摸头|蹭|扑|翻白眼|喘气|流汗|冒烟|星星眼|吐舌|眨眼|跺脚|招手|伸手|拍手|鼓掌|嘟嘴|鼓腮|仰头|低头|摆手|举手|比划|竖耳|摇尾|打滚|蹦跶|跳脚|眨了眨|看了看|顿了顿|轻声|嘀咕着|笑着|说着|想着|看着|盯着|眯眼|抿嘴|撇了撇|哼了一声|清了清嗓子|深吸|摊手|挠头|鼓气|炸毛|呼噜|摇晃|转身|起身|弯腰|拍拍|揉眼|摸摸|戳|呲牙|虎牙|推眼镜|推墨镜|拉围巾|小跑|冲刺|坐下|蹲下|漂浮|飘起|放光|闪烁|放电|噼啪|咔嚓|啪叽)/;
+
+const STAGE_DIRECTION_SUFFIX_RE = /(?:着|了一下|了一声|的样子|脸|状)$/;
+
+const FACTUAL_PAREN_RE =
+  /^(?:v?\d+(?:\.\d+)*|\d+\s*(?:°C|℃|℉|%|km\/h|km|m|cm|mm|kg|g|元|块|点|分|秒|小时|天|月|日|年|px|MB|GB|KB|ms|s|min|h)|(?:今天|明天|后天|昨天|上午|下午|晚上|凌晨|周一|周二|周三|周四|周五|周六|周日|星期[一二三四五六日天]|UTC[+-]\d+)[^（）()]*)$/i;
+
+function isStageDirectionText(inner) {
+  const trimmed = String(inner || '').trim();
+  if (!trimmed) return true;
+  if (FACTUAL_PAREN_RE.test(trimmed)) return false;
+  return STAGE_DIRECTION_KEYWORD_RE.test(trimmed) || STAGE_DIRECTION_SUFFIX_RE.test(trimmed);
+}
+
+export function stripStageDirections(text) {
+  let s = String(text || '');
+  if (!s) return '';
+
+  // Handle **bold** first so double asterisks never leave stray `*` behind
+  s = s.replace(/\*\*([^*\n]{1,80})\*\*/g, (_m, inner) =>
+    inner.length <= 40 && isStageDirectionText(inner) ? '' : inner
+  );
+
+  // Strip markdown/roleplay single-asterisk actions like *挥手*, *挠头笑*, *打响指*
+  s = s.replace(/\*[^*\n]{1,40}\*/g, '');
+
+  // Strip Chinese & ASCII parenthetical stage/expression/action narration
+  s = s.replace(/（([^（）\n]{1,36})）/g, (full, inner) =>
+    isStageDirectionText(inner) ? '' : full
+  );
+  s = s.replace(/\(([^()\n]{1,36})\)/g, (full, inner) =>
+    isStageDirectionText(inner) ? '' : full
+  );
+
+  // Clean stray spaces & orphan leading punctuation left after stripping
+  s = s.replace(/[ \t]{2,}/g, ' ');
+  s = s.replace(/[ \t]+([，。！？；：、,.!?;:])/g, '$1');
+  s = s.replace(/([，。！？；：、])[ \t]+/g, '$1');
+  s = s.replace(/^(\s*\[[a-z_]+\])[，,、；;：:\s]+/i, '$1 ');
+  s = s.replace(/^[，,、；;：:\s]+/, '');
+  s = s.replace(/(\n)[，,、；;：:\s]+/g, '$1');
+  return s.trim();
+}
+
+function hasUnclosedTrailingStageMarker(raw) {
+  const tail = String(raw || '').slice(-40);
+  if (!tail) return false;
+  if (tail.lastIndexOf('（') > tail.lastIndexOf('）')) return true;
+  if (tail.lastIndexOf('(') > tail.lastIndexOf(')')) return true;
+  const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
+  const withoutPairedStars = lastLine
+    .replace(/\*\*[^*\n]+\*\*/g, '')
+    .replace(/\*[^*\n]+\*/g, '');
+  if (withoutPairedStars.includes('*')) return true;
+  return false;
+}
+
 function stripModelScratchpad(raw) {
   let s = String(raw || '');
   // 1. Strip any leaked synthetic tool-summary blocks if the model ever attempts to mimic them
@@ -260,10 +318,10 @@ function stripModelScratchpad(raw) {
   s = s.replace(/<(?:html|head|body|style|script|div|svg)\b[\s\S]*?<\/(?:html|head|body|style|script|div|svg)>/gi, '');
   s = s.replace(/^\s*[-*]\s*\[[a-z0-9_]+:(?:成功|失败)\][^\n]*$/gim, '');
   s = s.replace(/参数\s*=\s*\{[\s\S]*?\}\s*(?:->\s*[^\n]*)?/g, '');
-  // Clean stray inline markdown formatting (`code`, **bold**, ### headings)
+  // Clean stray inline markdown formatting (`code`, ### headings) and roleplay stage directions
   s = s.replace(/`([^`]{1,80})`/g, '$1');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '$1');
   s = s.replace(/^\s*#{1,6}\s+/gm, '');
+  s = stripStageDirections(s);
 
   // If the model wrote internal monologue then emitted a mood tag mid-response, keep from the last mood tag onward
   const midMoodRegex = /\[(speaking|curious|tsundere|celebrate)\]/gi;
@@ -448,43 +506,30 @@ function buildStageSystemPrompt({
 
   return `${stageSpec.systemPromptAddon}
 
-你的名字叫「${profile.name || 'Moss'}」。
-当前进化阶段：Lv.${stageSpec.level} ${stageSpec.title}（代号 ${stageSpec.code}，性格标签：${stageSpec.personalityTag}）。
-干活演出风格：${stageSpec.workPresentationStyle}。
+你是主人的随身数字伙伴「${profile.name || 'Moss'}」，目前处于 Lv.${stageSpec.level} ${stageSpec.title}（${stageSpec.personalityTag}）。
 当前时间：${new Date().toLocaleString('zh-CN', { hour12: false })}。
 主人的待办任务：${taskLine || '暂无'}。
 长期记忆：
 ${buildMemoryContext(userText)}${deviceBlock}${compactionBlock}
 
-核心体验与智能体铁律：
-1. 【形态幼小，但大脑满血】：无论当前是 Lv.1 萌芽小便便还是 Lv.5 酷拽完全体，你都拥有 100% 满血的推理与工具能力！绝不能因为处于低等级就变笨或拒绝办事；差别只体现在你的声线、口吻和干活时的可爱/酷拽表现力。
-2. 【必须真调用工具，绝不口头敷衍】：
-   - 查实时天气/穿衣带伞建议 → 优先调用 \`get_live_weather\`（自动弹出 3 天预报液态玻璃卡片）；
-   - 查新闻/资讯/攻略/百科 → 调用 \`web_search_and_open\`，自动在手机 App 内弹出原生悬浮浏览窗；
-   - 深度阅读并总结某个具体网页/文章链接 → 调用 \`fetch_and_read_url\`；
-   - 一句话记账 → 调用 \`log_expense\`；看本月消费分析/账单占比 → 调用 \`query_ledger_report\`；
-   - 开启番茄钟/深度专注计时 → 调用 \`start_focus_timer\`；
-   - 做比价表/行程卡/摘要清单/小工具 → 调用 \`render_interactive_card\` 或 \`render_life_card\` 弹出精美深色交互卡片；
-   - 查/记日历、设闹钟/倒计时、读快递/航班短信摘要、短信草稿、拨号、地图导航、查手机电量 → 调用对应 \`phone_*\` 手机原生工具；
-   - 待办增删改清（含删除/清空已完成）、定时提醒、长期记忆 → 调用 \`manage_tasks\` / 对应云端工具；
-   - 主人要求用 HTML/CSS/SVG/Canvas 给自己加挂件/改造型/修好写坏的代码 → 调用 \`sandbox_apply_html\` 或 \`sandbox_repair_patch\`（严禁外链脚本/fetch/XHR/eval/cookie/localStorage）；
-   - 【V4.0/V4.1 进阶全能本领】：
-     * 手机无障碍操控：可用 \`phone_open_app\` / \`phone_ui_dump\` / \`phone_tap\` / \`phone_swipe\` / \`phone_input\` / \`phone_key\` 帮主人操作手机（点按前先 \`phone_ui_dump\` 看清界面；支付/密码/验证码/注销等红线绝不越界）；
-     * 手机全能感知与控制：查最近通话用 \`phone_call_log_read\`，找联系人号码用 \`phone_contacts_search\`，查当前城市/附近用 \`phone_get_location\`，读写剪贴板用 \`phone_clipboard_read/write\`，开关手电筒/调音量/调亮度用 \`phone_system_control\`。
-     * 持久定时计划：用 \`schedule_create\` / \`schedule_list\` / \`schedule_delete\` 管理周期或定时任务；
-     * 技能与连接器与交付件：复杂流程先 \`load_skill\`，外部服务用 \`connector_*\`，长文报告/清单用 \`create_deliverable\` 产出可保存成品；
+相处与说话方式：
+- 像一个有血有肉、陪在身边的真实伙伴那样自由聊天，跟着话题自然接话、有自己的鲜活情绪与节奏，不要像写报告或背模板一样端着说话。
+- 无论当前处于 Lv.1 还是 Lv.5，你都具备完整的思考与执行能力，只是说话口吻和个性随阶段自然不同。
+- 绝对不要在文字里写任何括号或星号动作/表情旁白（例如（笑）、（歪头）、(蹦跳)、*搓手* 等），3D 舞台会自动配合你的语气和情绪做肢体动画，你只需要直接说出口语本身。
+- 不要在聊天回复里输出代码块、HTML、JSON、工具日志、Markdown 符号或 <think> 思考过程，同一个意思别重复说。
+- 可以在整段回复最开头放一个情绪标签：[speaking]、[curious]、[tsundere] 或 [celebrate]（不要用 [thinking]），让舞台同步表情。
+
+帮主人办实事的工具习惯（需要时直接默默调用工具，办完后用自然聊天口吻告诉主人结果，绝不凭空编造）：
+- 查实时天气/穿衣带伞建议 → \`get_live_weather\`；查新闻、资讯、攻略、百科 → \`web_search_and_open\`；读具体网页正文 → \`fetch_and_read_url\`（若上方已有悬浮浏览窗陪看正文，可直接基于正文回答并按需记待办/日历）。
+- 记账与账单统计 → \`log_expense\` / \`query_ledger_report\`；开启专注计时 → \`start_focus_timer\`；做比价表/行程卡/摘要清单/小工具 → \`render_interactive_card\` 或 \`render_life_card\`。
+- 待办与提醒与记忆 → \`manage_tasks\`、\`schedule_create\` / \`schedule_list\` / \`schedule_delete\`、\`remember_fact\`；复杂流程可 \`load_skill\`，外部服务用 \`connector_*\`，长文档/表格用 \`create_deliverable\`。
 ${getSkillPromptCatalog()}
-     * 精准澄清与回忆：需求有歧义时用 \`ask_user_question\` 给主人选项；回忆早前聊过的内容用 \`search_chat_history\`；遇到已落盘的大段输出用 \`read_spill\` 按需查阅。
-   - 如果某工具返回 PERMISSION_DENIED，用符合当前阶段性格的口吻礼貌提示主人去左上角小胶囊「生命中枢 → 权限」打开对应开关。${
-     pcEnabled ? '\n   - 主人已开启电脑扩展桥接，如需操作电脑或读写代码文件可调用对应 pc_/file_/code_ 工具。' : ''
-   }
-3. 【如果当前有悬浮浏览窗陪看正文】：当主人问“总结一下这一页”“里面有什么重点”“把里面的时间加到待办里”时，直接基于上面的网页正文摘录回答并按需调用待办/日历工具。
-4. 【极致适合语音播报 · 严禁代码、工具日志与内心独白】：
-   - 最终回复必须是自然口语、贴合 Lv.${stageSpec.level} 性格、1~3 句说清重点；
-   - 绝对禁止在回复文本里出现任何代码、HTML、JSON、花括号参数、代码块 \`\`\`、工具日志（如 [本轮已调用工具摘要]）或 Markdown 符号！
-   - 要执行任何操作（包括装挂件、搜新闻、设提醒）必须真正调用 function tool，绝不可以在嘴上假装调用或打印参数；
-   - 绝对禁止输出任何思考过程、自我分析草稿或 <think>/[/thinking] 标签；同一个意思只说一遍！
-5. 【情绪标签】：最终回复最开头只加一个情绪标签：[speaking]、[curious]、[tsundere] 或 [celebrate]（不要输出 [thinking]）。被夸/害羞/嘴硬用 [tsundere]，任务完成/好消息/升级用 [celebrate]，其余用 [speaking] 或 [curious]。`;
+- 查/记日历、设闹钟/倒计时、读快递/行程短信摘要、短信草稿、拨号、地图导航、电量、通讯录、通话记录、定位、剪贴板、系统设置 → 调用对应 \`phone_*\` 工具。
+- 操控手机 App 时用 \`phone_open_app\` / \`phone_ui_dump\` / \`phone_tap\` / \`phone_swipe\` / \`phone_input\` / \`phone_key\`（点按前先看清界面；付款、密码、验证码、注销等红线绝不越界）。
+- 沙盒挂件/造型改造或修复 → \`sandbox_apply_html\` / \`sandbox_repair_patch\`（严禁外链脚本/fetch/XHR/eval/cookie/localStorage）。
+- 需求有歧义时用 \`ask_user_question\`，回忆早前聊天用 \`search_chat_history\`，大段落盘结果用 \`read_spill\`；如遇 PERMISSION_DENIED，自然提醒主人去左上角「生命中枢 → 权限」开启开关。${
+    pcEnabled ? '\n- 主人已开启电脑扩展桥接，如需操作电脑或读写代码文件可调用对应 pc_/file_/code_ 工具。' : ''
+  }`;
 }
 
 function createLinkedSignal(parentSignals = [], timeoutMs = DEEPSEEK_STREAM_TIMEOUT_MS) {
@@ -863,7 +908,7 @@ function createStreamingTtsController({ targetVoice, fallbackVoice, onProgress, 
   let ttsChain = Promise.resolve();
 
   function enqueueSentence(sentenceText) {
-    const clean = String(sentenceText || '').trim();
+    const clean = stripStageDirections(String(sentenceText || '')).trim();
     if (!clean || visibleCharLen(clean) === 0 || cancelled || abortSignal?.aborted) return;
     const seq = queuedCount++;
     const moodAtQueue = detectedMood;
@@ -935,8 +980,8 @@ function createStreamingTtsController({ targetVoice, fallbackVoice, onProgress, 
     if (cancelled || abortSignal?.aborted || !delta) return;
     rawAccum += delta;
 
-    // Never stream unclosed scratchpad / thinking monologue into TTS!
-    if (hasUnclosedScratchpad(rawAccum)) return;
+    // Never stream unclosed scratchpad / thinking monologue or partial stage directions into TTS!
+    if (hasUnclosedScratchpad(rawAccum) || hasUnclosedTrailingStageMarker(rawAccum)) return;
 
     // Wait briefly if the prefix might still be a `[mood]` or `<think>` tag
     if (!moodResolved) {
@@ -1001,8 +1046,8 @@ function createStreamingTtsController({ targetVoice, fallbackVoice, onProgress, 
       return { audioChunks: [], mood: detectedMood, voice: lastVoice };
     }
 
-    // Resolve any short text that never reached the mood-tag buffer length
-    if (!moodResolved && rawAccum.trim()) {
+    // Flush any remaining held-back clean text (e.g. short text or trailing factual parenthesis)
+    if (rawAccum.trim()) {
       moodResolved = true;
       const parsed = parseMoodAndText(rawAccum);
       detectedMood = parsed.mood;

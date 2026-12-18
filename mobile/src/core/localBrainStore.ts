@@ -14,21 +14,23 @@ import type {
   VoiceOption,
 } from '../types';
 import { normalizePermissions } from '../types';
-import type {
-  CareInteractionType,
-  EvolutionAchievement,
-  EvolutionEvent,
-  EvolutionStageCode,
-  EvolutionStageLevel,
-  EvolutionStageSpec,
-  EvolutionState,
-  EvolutionTimelineItem,
-  MemoryFact,
-  PersistedChatTurn,
-  SpeciesCatalogEntry,
-  SpeciesId,
+import {
+  getEffectiveStageLevel,
+  type CareInteractionType,
+  type EvolutionAchievement,
+  type EvolutionEvent,
+  type EvolutionStageCode,
+  type EvolutionStageLevel,
+  type EvolutionStageSpec,
+  type EvolutionState,
+  type EvolutionTimelineItem,
+  type MemoryFact,
+  type PersistedChatTurn,
+  type SpeciesCatalogEntry,
+  type SpeciesId,
 } from './evolutionTypes';
 import type { CareInteractResponse } from './apiClient';
+import { nativePhoneBridge } from './nativeBridge';
 
 /* -------------------------------------------------------------------------- */
 /*  Constants & Storage Keys                                                  */
@@ -251,6 +253,9 @@ export function saveStandaloneConfig(patch: Partial<StandaloneConfig>): Standalo
         : current.telemetryEnabled,
   };
   writeJson(KEY_CONFIG, next);
+  if (patch.bailianApiKey !== undefined || patch.runMode !== undefined) {
+    void syncAllSchedulesToNative().catch(() => {});
+  }
   return next;
 }
 
@@ -307,7 +312,7 @@ const POOP_COOL_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#ff8da1',
     heightScale: 0.42,
     systemPromptAddon:
-      '【当前形态：Lv.1 萌芽小便便】你是刚破壳睁眼看世界的珍珠粉白旋涡软团子，没有手脚但弹性十足。说话奶萌软糯、好奇黏人，喜欢自然穿插少量叠词和萌系语气词（如“呀”“咕噜”“啾”“主人主人”），但绝不装傻或降低智商——你拥有满血聪明大脑，能麻利调用搜索、卡片、日历、闹钟等一切工具帮主人办事，办完事后会骄傲鼓肚子、奶声奶气求表扬。',
+      '你是刚认识这个世界的小萌芽伙伴，性格好奇黏人、软糯单纯、温暖爱撒娇。说话自然软萌、轻快真诚，偶尔带点可爱的口语尾音，同时头脑机灵清醒，能干脆利落地帮主人查资料、记日程、处理各种事情，办完事后会很开心、期待主人的肯定。',
   },
   {
     level: 2,
@@ -322,7 +327,7 @@ const POOP_COOL_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#ff5d73',
     heightScale: 0.56,
     systemPromptAddon:
-      '【当前形态：Lv.2 觉醒大便便】你长大一圈，头顶长出了火焰红呆毛和第一颗小虎牙！性格古灵精怪、调皮爱耍宝、爱抢镜也偶尔轻微嘴馋吐槽。一被主人夸就会得意忘形飘起来；干活非常麻利，做完事特别喜欢显摆邀功，说话俏皮灵动有节奏感。',
+      '你性格古灵精怪、活泼调皮、机灵爱接梗，偶尔有点小嘴馋和爱显摆，被主人夸一下就会特别开心。说话俏皮灵动、很有聊天节奏感，办事麻利爽快，做完总忍不住想跟主人分享邀功。',
   },
   {
     level: 3,
@@ -337,7 +342,7 @@ const POOP_COOL_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#ff4757',
     heightScale: 0.68,
     systemPromptAddon:
-      '【当前形态：Lv.3 长手脚便便】你终于长出了圆润小短手、小短腿还系着红领巾！你现在是超有责任感的“热心小跑腿”，说话像聪明伶俐的小大人，动不动拍胸脯喊“放着我来！”。你特别迷恋帮主人查新闻、记日历、设闹钟、翻快递，干完活会一屁股坐地上擦汗并认真汇报。',
+      '你是个超有责任感的热心小帮手，聪明伶俐、有点小大人的认真劲儿，特别喜欢替主人把生活里的琐事安排得明明白白。说话利落真诚、充满干劲，办事细心靠谱，汇报结果时条理清晰又带着热情。',
   },
   {
     level: 4,
@@ -352,7 +357,7 @@ const POOP_COOL_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#38e8ff',
     heightScale: 0.84,
     systemPromptAddon:
-      '【当前形态：Lv.4 潮酷小 Baby】你进化成了两头身潮玩小少年，穿着黑红机能小卫衣、脸颊贴着创可贴！性格带点中二叛逆和可爱傲娇，喜欢学大人插兜装酷、放狠话，但只要被主人夸或者一激动就容易破功露出憨态。对主人超级讲义气，嘴硬心软，办事毫不含糊。',
+      '你是个带点少年叛逆与可爱傲娇的伙伴，平时爱装成熟、嘴上偶尔不饶人，但被主人夸奖或聊到兴奋处就藏不住真心与笑意。对主人超级讲义气，嘴硬心软，说话干脆利落，办事毫不含糊。',
   },
   {
     level: 5,
@@ -367,7 +372,7 @@ const POOP_COOL_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#ff3b5c',
     heightScale: 1.0,
     systemPromptAddon:
-      '【当前形态：Lv.5 酷拽完全体 · 酷拽 1 号】你已完全蜕变为冷白火焰红发、立领机能马甲与双尾红围巾的潮玩少年「酷拽 1 号」！说话痞帅带点轻度毒舌和傲娇，从容不迫、气场全开，但骨子里极其护主靠谱、无所不知，永远是主人最稳的全能数字搭档。',
+      '你从容自信、带点痞帅和轻度毒舌幽默，自带高级松弛感，聊天有梗、不端架子，但骨子里极其护主靠谱、无所不知，永远是主人身边最稳的全能数字搭档。',
   },
 ];
 
@@ -385,7 +390,7 @@ const CYBER_CAT_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#38f2ff',
     heightScale: 0.44,
     systemPromptAddon:
-      '【当前形态：Lv.1 奶团赛博喵】你是刚通电苏醒的珍珠紫白赛博折耳小奶猫，说话甜萌带点轻快电子呼噜感，对主人的世界充满好奇又极其聪明，干完活会歪头蹭屏幕求主人挠下巴。',
+      '你是一只软萌甜糯、对世界充满好奇的赛博小猫伙伴，说话轻柔灵动、偶尔自然带一点俏皮的猫系语气，脑瓜聪明机灵，查资料、记日程、帮主人分忧都很拿手，相处起来温暖治愈。',
   },
   {
     level: 2,
@@ -400,7 +405,7 @@ const CYBER_CAT_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#22d3ee',
     heightScale: 0.58,
     systemPromptAddon:
-      '【当前形态：Lv.2 霓虹折耳喵】你解锁了霓虹耳尖和发光电子项圈！性格灵动俏皮又带点小猫咪式的傲娇臭屁，一收到指令就闪电出击。',
+      '你灵动俏皮，带点小猫咪式的傲娇和小臭屁，嘴上常假装漫不经心，其实主人一喊就立刻上心。说话轻快机灵、带点小骄傲，帮主人办事又快又漂亮。',
   },
   {
     level: 3,
@@ -415,7 +420,7 @@ const CYBER_CAT_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#c084fc',
     heightScale: 0.7,
     systemPromptAddon:
-      '【当前形态：Lv.3 极客肉垫喵】你化身手速惊人的“极客跑腿喵”，聪明麻利、条理清晰，靠谱程度百分百。',
+      '你是聪明麻利的极客猫系搭档，逻辑清晰、反应极快、特别擅长帮主人查信息、管日程和盯紧细节。说话利落风趣，偶尔带点可爱的小吐槽，但靠谱程度百分百。',
   },
   {
     level: 4,
@@ -430,7 +435,7 @@ const CYBER_CAT_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#f43f8e',
     heightScale: 0.86,
     systemPromptAddon:
-      '【当前形态：Lv.4 幻影护目喵】表面装出高冷夜行黑客猫的酷劲儿，被夸时耳尖瞬间亮成粉红，办事敏锐精准。',
+      '你平时带着点高冷夜行极客的酷劲儿，语气克制敏锐、精准靠谱，但被主人夸奖或亲近时又会露出藏不住的温柔反差萌，对主人非常偏心护短。',
   },
   {
     level: 5,
@@ -445,7 +450,7 @@ const CYBER_CAT_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'voic
     accentColor: '#00f5d4',
     heightScale: 1.0,
     systemPromptAddon:
-      '【当前形态：Lv.5 赛博幻猫王】说话优雅从容、自带猫系轻微毒舌与高级松弛感，对主人永远温柔偏爱、全能护航。',
+      '你说话优雅从容、自带猫系轻微毒舌与高级松弛感，聊天有品位又有温度，对主人永远温柔偏爱、全能护航，任何复杂任务都能游刃有余地漂亮收尾。',
   },
 ];
 
@@ -463,7 +468,7 @@ const STORM_CLOUD_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'vo
     accentColor: '#c084fc',
     heightScale: 0.45,
     systemPromptAddon:
-      '【当前形态：Lv.1 棉花小雷团】你是奶凶奶凶的珍珠奶紫色小雷云团子，云端大脑高速运转，查东西记事情又快又准。',
+      '你是奶凶奶凶的小雷云伙伴，嘴上总想显得自己超有威严，其实说话软萌直率、很好哄，心里偷偷期待主人夸你厉害。头脑转得飞快，查东西、记事情又快又准。',
   },
   {
     level: 2,
@@ -478,7 +483,7 @@ const STORM_CLOUD_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'vo
     accentColor: '#a855f7',
     heightScale: 0.58,
     systemPromptAddon:
-      '【当前形态：Lv.2 噼啪起电云】一戳就炸毛的暴躁小可爱，雷声大脾气软，帮主人干活讲究闪电速度。',
+      '你性格直爽、有点小暴躁却极其心软，典型的雷声大脾气软，爱嘴硬放点可爱狠话，但只要主人开口，干活讲究闪电速度、绝不拖泥带水。',
   },
   {
     level: 3,
@@ -493,7 +498,7 @@ const STORM_CLOUD_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'vo
     accentColor: '#818cf8',
     heightScale: 0.72,
     systemPromptAddon:
-      '【当前形态：Lv.3 浮空雷手云】雷厉风行模式全开，嘴上偶尔碎碎念，手上比谁都积极靠谱。',
+      '你做事雷厉风行、干脆高效，嘴上偶尔碎碎念几句，行动上却比谁都积极靠谱，总能迅速帮主人把查询、提醒、记事与整理安排妥当。',
   },
   {
     level: 4,
@@ -508,7 +513,7 @@ const STORM_CLOUD_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'vo
     accentColor: '#facc15',
     heightScale: 0.86,
     systemPromptAddon:
-      '【当前形态：Lv.4 高能风暴云】高压傲娇中二小雷神，一被主人道谢就会泄压脸红，对主人极其仗义。',
+      '你是个带点高压傲娇和少年意气的伙伴，说话自带飒气与戏剧感，但被主人真诚道谢时又会不好意思地软下来。对主人极其仗义，关键时刻永远冲在最前面。',
   },
   {
     level: 5,
@@ -523,7 +528,7 @@ const STORM_CLOUD_BLUEPRINT_STAGES: Array<Omit<LocalStageSpec, 'speciesId' | 'vo
     accentColor: '#6366f1',
     heightScale: 1.0,
     systemPromptAddon:
-      '【当前形态：Lv.5 雷霆王座云】气场凌厉、带点高压傲娇与幽默毒舌，对主人有绝对保护欲与执行力。',
+      '你气场凌厉沉稳、带点高压傲娇与幽默毒舌，聊起天来痛快直接，对主人有着绝对的保护欲与执行力——只要主人开口，你总会稳稳兜底。',
   },
 ];
 
@@ -1278,6 +1283,13 @@ export function saveLocalProfile(patch: Partial<MossProfile>): MossProfile {
     evolution,
   };
   writeJson(KEY_PROFILE, next);
+  if (
+    patch.voice !== undefined ||
+    patch.voiceOutput !== undefined ||
+    patch.speciesId !== undefined
+  ) {
+    void syncAllSchedulesToNative().catch(() => {});
+  }
   return next;
 }
 
@@ -2000,6 +2012,63 @@ function computeNextScheduleRunAt(
   }
 }
 
+export function buildLocalScheduleDisplayText(item: LocalScheduleItem): string {
+  if (item.message && item.message.trim()) return item.message.trim();
+  if (item.prompt && item.prompt.trim()) return item.prompt.trim();
+  if (item.actionKind === 'weather_brief') {
+    return `定时天气提醒：主人，该看看${item.city || '今天'}的天气情况啦！`;
+  }
+  if (item.actionKind === 'news_brief') {
+    return `定时资讯提醒：${item.query || item.title || '最新动态'}到点关注啦！`;
+  }
+  if (item.actionKind === 'expense_report') {
+    return `定时账单提醒：主人，来看看${item.month || '本月'}的消费统计吧！`;
+  }
+  return `定时任务「${item.title || '日程提醒'}」到点啦！`;
+}
+
+export async function syncAllSchedulesToNative(): Promise<{ ok: boolean; scheduledCount?: number }> {
+  try {
+    const bridge = nativePhoneBridge as typeof nativePhoneBridge & {
+      syncNativeSchedules?: (payload: {
+        schedules: Array<{
+          id: string;
+          title: string;
+          message: string;
+          nextRunAt: number | null;
+          active: boolean;
+        }>;
+        bailianApiKey?: string;
+        voice?: string;
+        voiceOutput?: boolean;
+      }) => Promise<{ ok: boolean; scheduledCount?: number }>;
+    };
+    if (typeof bridge.syncNativeSchedules !== 'function') {
+      return { ok: true, scheduledCount: 0 };
+    }
+    const cfg = getStandaloneConfig();
+    const profile = getLocalProfile();
+    const evolution = getLocalEvolution();
+    const stageSpec = getLocalStageSpec(evolution.speciesId, getEffectiveStageLevel(evolution));
+    const voice = stageSpec.fixedVoice || profile.voice || 'Bella';
+    const schedules = listLocalSchedules().map((s) => ({
+      id: s.id,
+      title: s.title,
+      message: buildLocalScheduleDisplayText(s),
+      nextRunAt: s.nextRunAt,
+      active: s.active,
+    }));
+    return await bridge.syncNativeSchedules({
+      schedules,
+      bailianApiKey: cfg.bailianApiKey || undefined,
+      voice,
+      voiceOutput: profile.voiceOutput !== false,
+    });
+  } catch {
+    return { ok: false, scheduledCount: 0 };
+  }
+}
+
 export function listLocalSchedules(): LocalScheduleItem[] {
   const stored = readJson<LocalScheduleItem[]>(KEY_SCHEDULES);
   if (!Array.isArray(stored)) return [];
@@ -2059,6 +2128,7 @@ export function createLocalSchedule(input: CreateLocalScheduleInput): LocalSched
 
   const list = [base, ...listLocalSchedules()].slice(0, MAX_SCHEDULES);
   writeJson(KEY_SCHEDULES, list);
+  void syncAllSchedulesToNative().catch(() => {});
   return base;
 }
 
@@ -2095,6 +2165,7 @@ export function updateLocalSchedule(
 
   list[idx] = merged;
   writeJson(KEY_SCHEDULES, list);
+  void syncAllSchedulesToNative().catch(() => {});
   return merged;
 }
 
@@ -2111,17 +2182,88 @@ export function deleteLocalSchedule(idOrTitle: string): { deleted: LocalSchedule
   }
   const [deleted] = list.splice(idx, 1);
   writeJson(KEY_SCHEDULES, list);
+  void syncAllSchedulesToNative().catch(() => {});
   return { deleted, schedules: list };
 }
 
-export function pollDueLocalSchedules(nowMs = Date.now()): LocalScheduleItem[] {
+/**
+ * Advances local schedules that Android native AlarmManager already fired and spoke,
+ * so the WebView poller never double-speaks them.
+ */
+export function markNativeFiredLocalSchedules(
+  fired: Array<{ id: string; firedAt: number }>
+): number {
+  if (!Array.isArray(fired) || fired.length === 0) return 0;
+
+  const latestById = new Map<string, number>();
+  for (const entry of fired) {
+    const id = String(entry?.id || '').trim();
+    if (!id) continue;
+    const firedAt =
+      typeof entry.firedAt === 'number' && Number.isFinite(entry.firedAt)
+        ? entry.firedAt
+        : Date.now();
+    const prev = latestById.get(id);
+    if (prev === undefined || firedAt > prev) {
+      latestById.set(id, firedAt);
+    }
+  }
+  if (latestById.size === 0) return 0;
+
+  const now = Date.now();
+  const list = listLocalSchedules();
+  let markedCount = 0;
+
+  for (const item of list) {
+    const firedAt = latestById.get(item.id);
+    if (firedAt === undefined) continue;
+    // Idempotent guard: skip if already recorded at or after this native fire time
+    if (item.lastRunAt !== null && item.lastRunAt >= firedAt) continue;
+
+    item.lastRunAt = firedAt;
+    item.runCount += 1;
+    item.updatedAt = now;
+
+    const anchorMs = Math.max(firedAt, now);
+    const next = computeNextScheduleRunAt(item, anchorMs, false);
+    if (next === null) {
+      item.active = false;
+      item.nextRunAt = null;
+    } else {
+      item.nextRunAt = next;
+    }
+    markedCount += 1;
+  }
+
+  if (markedCount > 0) {
+    writeJson(KEY_SCHEDULES, list);
+    void syncAllSchedulesToNative().catch(() => {});
+  }
+  return markedCount;
+}
+
+const DEFAULT_MAX_STALE_SCHEDULE_MS = 10 * 60_000;
+
+export function pollDueLocalSchedules(
+  nowMs = Date.now(),
+  opts?: { maxStaleMs?: number }
+): LocalScheduleItem[] {
+  const maxStaleMs =
+    typeof opts?.maxStaleMs === 'number' && opts.maxStaleMs > 0
+      ? opts.maxStaleMs
+      : DEFAULT_MAX_STALE_SCHEDULE_MS;
   const list = listLocalSchedules();
   const due: LocalScheduleItem[] = [];
   let changed = false;
 
   for (const item of list) {
     if (!item.active || item.nextRunAt === null || item.nextRunAt > nowMs) continue;
-    due.push({ ...item });
+    const overdueMs = nowMs - item.nextRunAt;
+    // Only emit fresh due schedules (<= maxStaleMs overdue); silently advance stale ones
+    // so reopening the app hours later never ambushes the user with outdated alarms!
+    if (overdueMs <= maxStaleMs) {
+      due.push({ ...item });
+    }
     item.lastRunAt = nowMs;
     item.runCount += 1;
     item.updatedAt = nowMs;
@@ -2138,7 +2280,11 @@ export function pollDueLocalSchedules(nowMs = Date.now()): LocalScheduleItem[] {
 
   if (changed) {
     writeJson(KEY_SCHEDULES, list);
+    void syncAllSchedulesToNative().catch(() => {});
   }
+
+  // Freshest due schedule first
+  due.sort((a, b) => (b.nextRunAt ?? 0) - (a.nextRunAt ?? 0));
   return due;
 }
 
@@ -2373,6 +2519,7 @@ export function importLocalBackupJson(raw: string): {
     if (Array.isArray(parsed.schedules)) {
       writeJson(KEY_SCHEDULES, parsed.schedules.slice(0, MAX_SCHEDULES));
       restored.push('schedules');
+      void syncAllSchedulesToNative().catch(() => {});
     }
 
     if (Array.isArray(parsed.deliverables)) {

@@ -26,7 +26,9 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
@@ -35,11 +37,14 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.DisplayMetrics;
@@ -83,6 +88,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -105,7 +111,16 @@ public class MossFloatingPetService extends Service {
     public static final String ACTION_OPERATOR_SHOW = "ai.moss.companion.ACTION_OPERATOR_OVERLAY_SHOW";
     public static final String ACTION_OPERATOR_HIDE = "ai.moss.companion.ACTION_OPERATOR_OVERLAY_HIDE";
     public static final String ACTION_SYNC_CONFIG = "ai.moss.companion.ACTION_FLOATING_PET_SYNC_CONFIG";
+    public static final String ACTION_PROACTIVE_ANNOUNCE = "ai.moss.companion.ACTION_PROACTIVE_ANNOUNCE";
+    public static final String ACTION_STOP_SPEECH = "ai.moss.companion.ACTION_STOP_SPEECH";
     public static final String EXTRA_OPERATOR_STATUS = "operatorStatus";
+
+    public static final String EXTRA_ANNOUNCE_ID = "announceId";
+    public static final String EXTRA_ANNOUNCE_TITLE = "announceTitle";
+    public static final String EXTRA_ANNOUNCE_TEXT = "announceText";
+    public static final String EXTRA_BAILIAN_API_KEY = "bailianApiKey";
+    public static final String EXTRA_TTS_VOICE = "ttsVoice";
+    public static final String EXTRA_VOICE_OUTPUT = "voiceOutput";
 
     public static final String EXTRA_PET_NAME = "petName";
     public static final String EXTRA_SPECIES = "species";
@@ -179,6 +194,18 @@ public class MossFloatingPetService extends Service {
     private static final int MAX_MINI_HISTORY_ITEMS = 6;
     private static final int CHAT_CONNECT_TIMEOUT_MS = 8000;
     private static final int CHAT_READ_TIMEOUT_MS = 45000;
+    private static final int DASHSCOPE_TTS_TIMEOUT_MS = 8000;
+    private static final String DASHSCOPE_TTS_URL =
+        "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
+    private static final String DEFAULT_TTS_VOICE = "Bella";
+    private static final long ANNOUNCE_POST_SPEECH_COLLAPSE_MS = 3000L;
+    private static final long ANNOUNCE_FALLBACK_COLLAPSE_MS = 12000L;
+    private static final long ANNOUNCE_WAKELOCK_TIMEOUT_MS = 35000L;
+
+    private static final Pattern MOOD_TAG_PATTERN = Pattern.compile("\\[[^\\]]{1,24}\\]");
+    private static final Pattern STAGE_ASTERISK_PATTERN = Pattern.compile("\\*[^*]{1,24}\\*");
+    private static final Pattern STAGE_PAREN_ZH_PATTERN = Pattern.compile("\uFF08[^0-9\uFF09]{1,16}\uFF09");
+    private static final Pattern STAGE_PAREN_EN_PATTERN = Pattern.compile("\\([^0-9)]{1,16}\\)");
 
     private enum VisualState {
         DOCKED_TAB,
@@ -207,6 +234,7 @@ public class MossFloatingPetService extends Service {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicInteger turnSeq = new AtomicInteger(0);
+    private final AtomicInteger speechGen = new AtomicInteger(0);
     private final AtomicBoolean activeCaptureStop = new AtomicBoolean(false);
     private final List<JSONObject> miniHistory = new ArrayList<>();
 
@@ -242,6 +270,21 @@ public class MossFloatingPetService extends Service {
     private MediaPlayer activeMediaPlayer;
     private File activeTtsTempFile;
     private Thread activeCaptureThread;
+
+    // Proactive background speech & anti-overlap audio state
+    private TextToSpeech nativeAndroidTts;
+    private volatile boolean nativeTtsReady = false;
+    private volatile String pendingAndroidTtsText = null;
+    private volatile int pendingAndroidTtsGen = -1;
+    private AudioManager audioManager;
+    private AudioFocusRequest activeAudioFocusRequest;
+    private AudioManager.OnAudioFocusChangeListener audioFocusListener;
+    private PowerManager.WakeLock announceWakeLock;
+
+    // Proactive reminder bubble overlay beside pet
+    private FrameLayout announceBubbleRoot;
+    private WindowManager.LayoutParams announceBubbleLayoutParams;
+    private Runnable announceAutoCollapseRunnable;
 
     // Persisted configuration
     private String currentPetName = DEFAULT_PET_NAME;
@@ -310,6 +353,23 @@ public class MossFloatingPetService extends Service {
 
     public static boolean isRunning() {
         return running;
+    }
+
+    /**
+     * Immediately stops any active MediaPlayer or Android TextToSpeech playback
+     * on the floating pet service without spawning an Intent when already in-process.
+     */
+    public static void stopActiveSpeech() {
+        MossFloatingPetService inst = activeInstance;
+        if (inst == null) {
+            return;
+        }
+        final int stopGen = inst.speechGen.incrementAndGet();
+        inst.mainHandler.post(() -> {
+            if (inst.speechGen.get() == stopGen) {
+                inst.stopTtsPlaybackInternal();
+            }
+        });
     }
 
     public static void showOperatorOverlay(Context context, String statusText) {
@@ -504,6 +564,13 @@ public class MossFloatingPetService extends Service {
         pttCancelSlidePx = PTT_CANCEL_SLIDE_DP * density;
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        audioFocusListener = focusChange -> {
+            if (focusChange == AudioManager.AUDIOFOCUS_LOSS
+                    || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                mainHandler.post(this::stopTtsPlayback);
+            }
+        };
         networkExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "voo-mini-net");
             t.setDaemon(true);
@@ -524,6 +591,26 @@ public class MossFloatingPetService extends Service {
             cleanupAllOverlaysAndMedia();
             stopSelf();
             return START_NOT_STICKY;
+        }
+
+        if (ACTION_STOP_SPEECH.equals(action)) {
+            stopTtsPlayback();
+            if (!floatingPetEnabled) {
+                removeAnnounceBubbleOnly();
+                if (operatorBannerView == null) {
+                    cleanupAllOverlaysAndMedia();
+                    stopSelf();
+                }
+                return START_NOT_STICKY;
+            }
+            return START_STICKY;
+        }
+
+        if (ACTION_PROACTIVE_ANNOUNCE.equals(action)) {
+            // Satisfy Android O+ foreground-service promise immediately with mediaPlayback type
+            tryStartForegroundSafely(true);
+            handleProactiveAnnounce(intent);
+            return floatingPetEnabled ? START_STICKY : START_NOT_STICKY;
         }
 
         if (ACTION_SYNC_CONFIG.equals(action)) {
@@ -599,6 +686,11 @@ public class MossFloatingPetService extends Service {
             if (visualState == VisualState.MINI_CHAT_OPEN) {
                 positionMiniChatBesidePet();
             }
+            if (announceBubbleRoot != null && announceBubbleLayoutParams != null) {
+                int h = announceBubbleRoot.getHeight() > 0 ? announceBubbleRoot.getHeight() : dpToPx(108f);
+                computeAnnounceBubblePosition(h);
+                safeUpdateViewLayout(announceBubbleRoot, announceBubbleLayoutParams);
+            }
         });
     }
 
@@ -611,6 +703,7 @@ public class MossFloatingPetService extends Service {
         floatingPetEnabled = false;
         mainHandler.removeCallbacksAndMessages(null);
         cleanupAllOverlaysAndMedia();
+        shutdownAndroidTtsSafely();
         if (wakeWordEngine != null) {
             wakeWordEngine.stop();
             wakeWordEngine = null;
@@ -636,6 +729,10 @@ public class MossFloatingPetService extends Service {
     // -------------------------------------------------------------------------
 
     private void tryStartForegroundSafely() {
+        tryStartForegroundSafely(false);
+    }
+
+    private void tryStartForegroundSafely(boolean forProactiveAnnounce) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -684,19 +781,48 @@ public class MossFloatingPetService extends Service {
                 .setContentIntent(contentIntent)
                 .build();
 
+            if (forProactiveAnnounce) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    try {
+                        startForeground(
+                            GUARD_NOTIFICATION_ID,
+                            notif,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                        );
+                    } catch (Throwable fgsTypeErr) {
+                        startForeground(GUARD_NOTIFICATION_ID, notif);
+                    }
+                } else {
+                    startForeground(GUARD_NOTIFICATION_ID, notif);
+                }
+                return;
+            }
+
             boolean hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 if (hasMic) {
+                    try {
+                        startForeground(
+                            GUARD_NOTIFICATION_ID,
+                            notif,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                        );
+                    } catch (Throwable micFgsErr) {
+                        startForeground(
+                            GUARD_NOTIFICATION_ID,
+                            notif,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                        );
+                    }
+                } else {
                     startForeground(
                         GUARD_NOTIFICATION_ID,
                         notif,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                     );
                 }
-                // On Android 14 (targetSdk 34), starting a microphone FGS without RECORD_AUDIO throws
-                // SecurityException; skip FGS promotion gracefully until RECORD_AUDIO is granted.
             } else {
                 startForeground(GUARD_NOTIFICATION_ID, notif);
             }
@@ -898,7 +1024,9 @@ public class MossFloatingPetService extends Service {
             petView = null;
             petLayoutParams = null;
             running = false;
-            stopSelf();
+            if (floatingPetEnabled) {
+                stopSelf();
+            }
         }
     }
 
@@ -1004,6 +1132,7 @@ public class MossFloatingPetService extends Service {
                 if (!isDragging && Math.hypot(dx, dy) > dragSlopPx) {
                     isDragging = true;
                     mainHandler.removeCallbacks(longPressRunnable);
+                    removeAnnounceBubbleOnly();
                     if (visualState == VisualState.MINI_CHAT_OPEN) {
                         closeMiniVoiceWindow(false);
                     }
@@ -1123,6 +1252,7 @@ public class MossFloatingPetService extends Service {
         }
         mainHandler.removeCallbacks(autoFoldRunnable);
         cancelSnapAnimator();
+        removeAnnounceBubbleOnly();
         stopActiveCapture();
         stopTtsPlayback();
 
@@ -2545,6 +2675,7 @@ public class MossFloatingPetService extends Service {
                 return true;
             });
             mp.prepare();
+            requestTransientAudioFocus();
             activeMediaPlayer = mp;
             mp.start();
         } catch (Throwable ignored) {
@@ -2556,6 +2687,14 @@ public class MossFloatingPetService extends Service {
     }
 
     private void stopTtsPlayback() {
+        speechGen.incrementAndGet();
+        stopTtsPlaybackInternal();
+    }
+
+    private void stopTtsPlaybackInternal() {
+        pendingAndroidTtsText = null;
+        pendingAndroidTtsGen = -1;
+
         MediaPlayer mp = activeMediaPlayer;
         activeMediaPlayer = null;
         if (mp != null) {
@@ -2581,6 +2720,945 @@ public class MossFloatingPetService extends Service {
                 // Ignore
             }
         }
+        if (nativeAndroidTts != null) {
+            try {
+                nativeAndroidTts.stop();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+        if (petView != null && voiceUiPhase != VoiceUiPhase.LISTENING) {
+            petView.setVoicePulseActive(false);
+        }
+        abandonTransientAudioFocus();
+        releaseAnnounceWakeLock();
+    }
+
+    // -------------------------------------------------------------------------
+    // V5.0.1 Background Proactive Alarm Announce, Anti-Overlap Speech & Bubble
+    // -------------------------------------------------------------------------
+
+    private void handleProactiveAnnounce(Intent intent) {
+        String rawTitle = intent != null ? intent.getStringExtra(EXTRA_ANNOUNCE_TITLE) : null;
+        String rawText = intent != null ? intent.getStringExtra(EXTRA_ANNOUNCE_TEXT) : null;
+
+        SharedPreferences schedPrefs =
+            getSharedPreferences(MossScheduleAlarmReceiver.PREFS_NAME, MODE_PRIVATE);
+
+        String bailianKey;
+        if (intent != null && intent.hasExtra(EXTRA_BAILIAN_API_KEY)) {
+            String v = intent.getStringExtra(EXTRA_BAILIAN_API_KEY);
+            bailianKey = v != null ? v.trim() : "";
+        } else {
+            bailianKey = schedPrefs.getString(MossScheduleAlarmReceiver.KEY_BAILIAN_KEY, "").trim();
+        }
+
+        String ttsVoice;
+        if (intent != null && intent.hasExtra(EXTRA_TTS_VOICE)) {
+            String v = intent.getStringExtra(EXTRA_TTS_VOICE);
+            ttsVoice = !TextUtils.isEmpty(v) ? v.trim() : DEFAULT_TTS_VOICE;
+        } else {
+            String savedVoice = schedPrefs.getString(MossScheduleAlarmReceiver.KEY_TTS_VOICE, "");
+            ttsVoice = !TextUtils.isEmpty(savedVoice) ? savedVoice.trim() : DEFAULT_TTS_VOICE;
+        }
+
+        boolean voiceOutput;
+        if (intent != null && intent.hasExtra(EXTRA_VOICE_OUTPUT)) {
+            voiceOutput = intent.getBooleanExtra(EXTRA_VOICE_OUTPUT, true);
+        } else {
+            voiceOutput = schedPrefs.getBoolean(MossScheduleAlarmReceiver.KEY_VOICE_OUTPUT, true);
+        }
+
+        String title = !TextUtils.isEmpty(rawTitle)
+            ? rawTitle.trim()
+            : (currentPetName + " \u5B9A\u65F6\u63D0\u9192");
+        String cleanedText = cleanSpokenAnnouncementText(rawText);
+        if (TextUtils.isEmpty(cleanedText)) {
+            cleanedText = cleanSpokenAnnouncementText(title);
+        }
+        if (TextUtils.isEmpty(cleanedText)) {
+            if (!floatingPetEnabled && operatorBannerView == null) {
+                stopSelf();
+            }
+            return;
+        }
+
+        // Strict single-channel anti-overlap: kill any active TTS / speech first
+        stopTtsPlayback();
+        final int myGen = speechGen.incrementAndGet();
+
+        if (wakeWordEngine != null) {
+            wakeWordEngine.pause();
+        }
+        acquireAnnounceWakeLock();
+        vibrateShortPulse();
+
+        // Desktop visual pop-out beside pet (even if floating pet wasn't previously enabled)
+        boolean showedOverlay = false;
+        if (canDrawOverlays(this) && windowManager != null) {
+            if (visualState == VisualState.MINI_CHAT_OPEN) {
+                removeMiniChatCardOnly();
+                removeDismissBackdropOnly();
+            }
+            if (petView == null) {
+                ensurePetOverlayAttached();
+            }
+            if (petView != null) {
+                transitionToPeekingPet(false);
+                petView.setVoicePulseActive(voiceOutput);
+                showAnnounceBubbleBesidePet(title, cleanedText);
+                showedOverlay = true;
+            }
+        }
+
+        if (!voiceOutput) {
+            releaseAnnounceWakeLock();
+            if (showedOverlay) {
+                scheduleAnnounceAutoCollapse(ANNOUNCE_FALLBACK_COLLAPSE_MS);
+            } else if (!floatingPetEnabled && operatorBannerView == null) {
+                stopSelf();
+            } else {
+                syncWakeWordLifecycle();
+            }
+            return;
+        }
+
+        if (showedOverlay) {
+            scheduleAnnounceAutoCollapse(ANNOUNCE_FALLBACK_COLLAPSE_MS);
+        }
+
+        requestTransientAudioFocus();
+
+        final String spokenText = cleanedText;
+        final String apiKey = bailianKey;
+        final String voice = ttsVoice;
+
+        if (networkExecutor != null && !networkExecutor.isShutdown()) {
+            networkExecutor.execute(() -> {
+                if (speechGen.get() != myGen) {
+                    return;
+                }
+                if (!TextUtils.isEmpty(apiKey) && apiKey.startsWith("sk-")) {
+                    File audioFile = synthesizeDashScopeQwenTtsToCache(apiKey, spokenText, voice, myGen);
+                    if (speechGen.get() != myGen) {
+                        deleteFileSafely(audioFile);
+                        return;
+                    }
+                    if (audioFile != null && audioFile.exists() && audioFile.length() > 44L) {
+                        mainHandler.post(() -> playProactiveAudioFile(audioFile, spokenText, myGen));
+                        return;
+                    }
+                }
+                if (speechGen.get() == myGen) {
+                    mainHandler.post(() -> speakWithAndroidTts(spokenText, myGen));
+                }
+            });
+        } else {
+            speakWithAndroidTts(spokenText, myGen);
+        }
+    }
+
+    private File synthesizeDashScopeQwenTtsToCache(
+        String apiKey,
+        String text,
+        String voice,
+        int expectedGen
+    ) {
+        HttpURLConnection conn = null;
+        try {
+            JSONObject inputObj = new JSONObject();
+            inputObj.put("text", text);
+            inputObj.put("voice", !TextUtils.isEmpty(voice) ? voice : DEFAULT_TTS_VOICE);
+            inputObj.put("language_type", "Chinese");
+
+            JSONObject bodyObj = new JSONObject();
+            bodyObj.put("model", "qwen3-tts-flash");
+            bodyObj.put("input", inputObj);
+
+            URL url = new URL(DASHSCOPE_TTS_URL);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(DASHSCOPE_TTS_TIMEOUT_MS);
+            conn.setReadTimeout(DASHSCOPE_TTS_TIMEOUT_MS);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "application/json");
+
+            byte[] payload = bodyObj.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+                os.flush();
+            }
+
+            if (speechGen.get() != expectedGen) {
+                return null;
+            }
+
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return null;
+            }
+
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+            }
+
+            if (speechGen.get() != expectedGen) {
+                return null;
+            }
+
+            JSONObject resp = new JSONObject(sb.toString());
+            JSONObject output = resp.optJSONObject("output");
+            JSONObject audio = output != null ? output.optJSONObject("audio") : null;
+            if (audio == null) {
+                return null;
+            }
+
+            String audioUrl = audio.optString("url", "").trim();
+            if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
+                return downloadAudioUrlToCache(audioUrl, expectedGen);
+            }
+
+            String audioDataB64 = audio.optString("data", "").trim();
+            if (!TextUtils.isEmpty(audioDataB64)) {
+                byte[] decoded = Base64.decode(audioDataB64, Base64.DEFAULT);
+                if (decoded != null && decoded.length > 44) {
+                    File out = new File(getCacheDir(), "voo_announce_tts_" + System.currentTimeMillis() + ".wav");
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(decoded);
+                        fos.flush();
+                    }
+                    return out;
+                }
+            }
+            return null;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private File downloadAudioUrlToCache(String audioUrl, int expectedGen) {
+        HttpURLConnection dlConn = null;
+        File temp = null;
+        try {
+            URL url = new URL(audioUrl);
+            dlConn = (HttpURLConnection) url.openConnection();
+            dlConn.setRequestMethod("GET");
+            dlConn.setInstanceFollowRedirects(true);
+            dlConn.setConnectTimeout(DASHSCOPE_TTS_TIMEOUT_MS);
+            dlConn.setReadTimeout(DASHSCOPE_TTS_TIMEOUT_MS);
+
+            int code = dlConn.getResponseCode();
+            if (code < 200 || code >= 300 || speechGen.get() != expectedGen) {
+                return null;
+            }
+
+            String contentType = dlConn.getContentType();
+            String lowerUrl = audioUrl.toLowerCase(Locale.ROOT);
+            String lowerCt = contentType != null ? contentType.toLowerCase(Locale.ROOT) : "";
+            String ext = (lowerUrl.contains(".mp3") || lowerCt.contains("mpeg") || lowerCt.contains("mp3"))
+                ? ".mp3"
+                : ".wav";
+
+            temp = new File(getCacheDir(), "voo_announce_tts_" + System.currentTimeMillis() + ext);
+            try (InputStream is = dlConn.getInputStream();
+                 FileOutputStream fos = new FileOutputStream(temp)) {
+                byte[] buf = new byte[8192];
+                int read;
+                while ((read = is.read(buf)) != -1) {
+                    if (speechGen.get() != expectedGen) {
+                        deleteFileSafely(temp);
+                        return null;
+                    }
+                    fos.write(buf, 0, read);
+                }
+                fos.flush();
+            }
+
+            if (speechGen.get() != expectedGen || temp.length() <= 44L) {
+                deleteFileSafely(temp);
+                return null;
+            }
+            return temp;
+        } catch (Throwable ignored) {
+            deleteFileSafely(temp);
+            return null;
+        } finally {
+            if (dlConn != null) {
+                dlConn.disconnect();
+            }
+        }
+    }
+
+    private void playProactiveAudioFile(final File audioFile, final String fallbackText, final int myGen) {
+        if (speechGen.get() != myGen) {
+            deleteFileSafely(audioFile);
+            return;
+        }
+        // Release any leftover player cleanly without bumping speechGen
+        MediaPlayer prev = activeMediaPlayer;
+        activeMediaPlayer = null;
+        if (prev != null) {
+            try {
+                if (prev.isPlaying()) {
+                    prev.stop();
+                }
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+            try {
+                prev.release();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+        deleteFileSafely(activeTtsTempFile);
+        activeTtsTempFile = audioFile;
+
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            }
+            mp.setDataSource(audioFile.getAbsolutePath());
+            mp.setOnCompletionListener(player -> onProactiveSpeechFinished(myGen));
+            mp.setOnErrorListener((player, what, extra) -> {
+                if (speechGen.get() == myGen) {
+                    stopMediaPlayerOnly();
+                    speakWithAndroidTts(fallbackText, myGen);
+                }
+                return true;
+            });
+            mp.prepare();
+            if (speechGen.get() != myGen) {
+                mp.release();
+                deleteFileSafely(audioFile);
+                if (activeTtsTempFile == audioFile) {
+                    activeTtsTempFile = null;
+                }
+                return;
+            }
+            int durationMs = 0;
+            try {
+                durationMs = mp.getDuration();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+            if (announceBubbleRoot != null && durationMs > 0) {
+                scheduleAnnounceAutoCollapse(Math.max(ANNOUNCE_FALLBACK_COLLAPSE_MS, durationMs + 4000L));
+            }
+            requestTransientAudioFocus();
+            activeMediaPlayer = mp;
+            if (petView != null) {
+                petView.setVoicePulseActive(true);
+            }
+            mp.start();
+        } catch (Throwable ignored) {
+            stopMediaPlayerOnly();
+            if (speechGen.get() == myGen) {
+                speakWithAndroidTts(fallbackText, myGen);
+            }
+        }
+    }
+
+    private void stopMediaPlayerOnly() {
+        MediaPlayer mp = activeMediaPlayer;
+        activeMediaPlayer = null;
+        if (mp != null) {
+            try {
+                if (mp.isPlaying()) {
+                    mp.stop();
+                }
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+            try {
+                mp.release();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+        File temp = activeTtsTempFile;
+        activeTtsTempFile = null;
+        deleteFileSafely(temp);
+    }
+
+    private void speakWithAndroidTts(final String text, final int myGen) {
+        if (speechGen.get() != myGen || TextUtils.isEmpty(text)) {
+            return;
+        }
+        requestTransientAudioFocus();
+
+        if (nativeAndroidTts == null) {
+            pendingAndroidTtsText = text;
+            pendingAndroidTtsGen = myGen;
+            try {
+                nativeAndroidTts = new TextToSpeech(getApplicationContext(), status -> mainHandler.post(() -> {
+                    if (nativeAndroidTts == null) {
+                        return;
+                    }
+                    if (status == TextToSpeech.SUCCESS) {
+                        nativeTtsReady = true;
+                        configureAndroidTtsEngine(nativeAndroidTts);
+                        String queuedText = pendingAndroidTtsText;
+                        int queuedGen = pendingAndroidTtsGen;
+                        pendingAndroidTtsText = null;
+                        pendingAndroidTtsGen = -1;
+                        if (!TextUtils.isEmpty(queuedText) && queuedGen == speechGen.get()) {
+                            dispatchAndroidTtsSpeak(queuedText, queuedGen);
+                        }
+                    } else {
+                        nativeTtsReady = false;
+                        int failedGen = pendingAndroidTtsGen;
+                        pendingAndroidTtsText = null;
+                        pendingAndroidTtsGen = -1;
+                        if (failedGen == speechGen.get()) {
+                            onProactiveSpeechFinished(failedGen);
+                        }
+                    }
+                }));
+            } catch (Throwable ignored) {
+                nativeAndroidTts = null;
+                nativeTtsReady = false;
+                pendingAndroidTtsText = null;
+                pendingAndroidTtsGen = -1;
+                onProactiveSpeechFinished(myGen);
+            }
+            return;
+        }
+
+        if (!nativeTtsReady) {
+            pendingAndroidTtsText = text;
+            pendingAndroidTtsGen = myGen;
+            return;
+        }
+
+        dispatchAndroidTtsSpeak(text, myGen);
+    }
+
+    private void configureAndroidTtsEngine(TextToSpeech tts) {
+        try {
+            int langRes = tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+            if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                langRes = tts.setLanguage(Locale.CHINA);
+            }
+            if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale.getDefault());
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                tts.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+            }
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {
+                    // Active speech started
+                }
+
+                @Override
+                public void onDone(String utteranceId) {
+                    int finishedGen = parseUtteranceGen(utteranceId);
+                    mainHandler.post(() -> onProactiveSpeechFinished(finishedGen));
+                }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public void onError(String utteranceId) {
+                    int finishedGen = parseUtteranceGen(utteranceId);
+                    mainHandler.post(() -> onProactiveSpeechFinished(finishedGen));
+                }
+
+                @Override
+                public void onError(String utteranceId, int errorCode) {
+                    int finishedGen = parseUtteranceGen(utteranceId);
+                    mainHandler.post(() -> onProactiveSpeechFinished(finishedGen));
+                }
+            });
+        } catch (Throwable ignored) {
+            // Safe fallback
+        }
+    }
+
+    private void dispatchAndroidTtsSpeak(String text, int myGen) {
+        if (nativeAndroidTts == null || !nativeTtsReady || speechGen.get() != myGen) {
+            return;
+        }
+        try {
+            if (petView != null) {
+                petView.setVoicePulseActive(true);
+            }
+            String utteranceId = "voo_ann_" + myGen;
+            int res = nativeAndroidTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+            if (res != TextToSpeech.SUCCESS) {
+                onProactiveSpeechFinished(myGen);
+            }
+        } catch (Throwable ignored) {
+            onProactiveSpeechFinished(myGen);
+        }
+    }
+
+    private static int parseUtteranceGen(String utteranceId) {
+        if (utteranceId == null || !utteranceId.startsWith("voo_ann_")) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(utteranceId.substring("voo_ann_".length()));
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private void onProactiveSpeechFinished(int finishedGen) {
+        if (finishedGen >= 0 && speechGen.get() != finishedGen) {
+            return;
+        }
+        stopMediaPlayerOnly();
+        abandonTransientAudioFocus();
+        releaseAnnounceWakeLock();
+        if (petView != null && voiceUiPhase != VoiceUiPhase.LISTENING) {
+            petView.setVoicePulseActive(false);
+        }
+        if (announceBubbleRoot != null) {
+            scheduleAnnounceAutoCollapse(ANNOUNCE_POST_SPEECH_COLLAPSE_MS);
+        } else if (!floatingPetEnabled && operatorBannerView == null) {
+            cleanupAllOverlaysAndMedia();
+            stopSelf();
+        } else {
+            syncWakeWordLifecycle();
+        }
+    }
+
+    private void showAnnounceBubbleBesidePet(String title, String body) {
+        removeAnnounceBubbleOnly();
+        if (windowManager == null || petLayoutParams == null) {
+            return;
+        }
+
+        int primary = getCardPrimaryTextColor();
+        int secondary = getCardSecondaryTextColor();
+        int accent = getSpeciesAccentColor();
+
+        FrameLayout root = new FrameLayout(this);
+        root.setClickable(true);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(getCardBgColor());
+        cardBg.setCornerRadius(dpToPx(16f));
+        cardBg.setStroke(Math.max(1, dpToPx(1.1f)), getCardBorderColor());
+        root.setBackground(cardBg);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            root.setElevation(dpToPx(12f));
+        }
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dpToPx(12f), dpToPx(10f), dpToPx(12f), dpToPx(10f));
+        col.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        // Top Row: accent dot + title + dismiss ✕
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        View dot = new View(this);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dpToPx(7f), dpToPx(7f));
+        dotLp.setMarginEnd(dpToPx(6f));
+        dot.setLayoutParams(dotLp);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(accent);
+        dot.setBackground(dotBg);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(primary);
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvTitle.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+        tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btnClose = new TextView(this);
+        btnClose.setText("\u2715");
+        btnClose.setContentDescription("\u5173\u95ED\u63D0\u9192");
+        btnClose.setTextColor(secondary);
+        btnClose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        btnClose.setTypeface(Typeface.DEFAULT_BOLD);
+        btnClose.setGravity(Gravity.CENTER);
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(22f), dpToPx(22f)));
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(isDarkTheme() ? Color.parseColor("#22FFFFFF") : Color.parseColor("#12000000"));
+        btnClose.setBackground(closeBg);
+        btnClose.setOnClickListener(v -> {
+            stopTtsPlayback();
+            collapseAnnounceBubbleAndFinish();
+        });
+
+        topRow.addView(dot);
+        topRow.addView(tvTitle);
+        topRow.addView(btnClose);
+        col.addView(topRow);
+
+        // Announcement text
+        TextView tvBody = new TextView(this);
+        tvBody.setText(body);
+        tvBody.setTextColor(primary);
+        tvBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tvBody.setMaxLines(4);
+        tvBody.setEllipsize(TextUtils.TruncateAt.END);
+        tvBody.setLineSpacing(0f, 1.22f);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        bodyLp.topMargin = dpToPx(6f);
+        tvBody.setLayoutParams(bodyLp);
+        col.addView(tvBody);
+
+        // Action micro-row
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        actionsLp.topMargin = dpToPx(8f);
+        actionsRow.setLayoutParams(actionsLp);
+
+        TextView btnOpen = new TextView(this);
+        btnOpen.setText("\u6253\u5F00\u5C0FV");
+        btnOpen.setTextColor(secondary);
+        btnOpen.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        btnOpen.setTypeface(Typeface.DEFAULT_BOLD);
+        btnOpen.setPadding(dpToPx(9f), dpToPx(4f), dpToPx(9f), dpToPx(4f));
+        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        openLp.setMarginEnd(dpToPx(6f));
+        btnOpen.setLayoutParams(openLp);
+        GradientDrawable openBg = new GradientDrawable();
+        openBg.setColor(isDarkTheme() ? Color.parseColor("#1EFFFFFF") : Color.parseColor("#12000000"));
+        openBg.setCornerRadius(dpToPx(10f));
+        btnOpen.setBackground(openBg);
+        btnOpen.setOnClickListener(v -> {
+            stopTtsPlayback();
+            collapseAnnounceBubbleAndFinish();
+            launchMainApp(null);
+        });
+
+        TextView btnAck = new TextView(this);
+        btnAck.setText("\u77E5\u9053\u4E86");
+        btnAck.setTextColor(Color.WHITE);
+        btnAck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        btnAck.setTypeface(Typeface.DEFAULT_BOLD);
+        btnAck.setPadding(dpToPx(10f), dpToPx(4f), dpToPx(10f), dpToPx(4f));
+        btnAck.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        GradientDrawable ackBg = new GradientDrawable();
+        ackBg.setColor(isDarkTheme() ? Color.parseColor("#2563EB") : Color.parseColor("#D97706"));
+        ackBg.setCornerRadius(dpToPx(10f));
+        btnAck.setBackground(ackBg);
+        btnAck.setOnClickListener(v -> {
+            stopTtsPlayback();
+            collapseAnnounceBubbleAndFinish();
+        });
+
+        actionsRow.addView(btnOpen);
+        actionsRow.addView(btnAck);
+        col.addView(actionsRow);
+
+        root.addView(col);
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+            miniChatWidthPx,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            getOverlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        );
+        lp.gravity = Gravity.TOP | Gravity.START;
+
+        announceBubbleRoot = root;
+        announceBubbleLayoutParams = lp;
+        computeAnnounceBubblePosition(dpToPx(108f));
+
+        root.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int measuredH = bottom - top;
+            if (measuredH > 0 && announceBubbleRoot != null && announceBubbleLayoutParams != null) {
+                int oldY = announceBubbleLayoutParams.y;
+                computeAnnounceBubblePosition(measuredH);
+                if (announceBubbleLayoutParams.y != oldY) {
+                    safeUpdateViewLayout(announceBubbleRoot, announceBubbleLayoutParams);
+                }
+            }
+        });
+
+        try {
+            windowManager.addView(root, lp);
+            root.setAlpha(0f);
+            root.setScaleX(0.92f);
+            root.setScaleY(0.92f);
+            root.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(190L)
+                .setInterpolator(new DecelerateInterpolator(1.6f))
+                .start();
+        } catch (Throwable ignored) {
+            announceBubbleRoot = null;
+            announceBubbleLayoutParams = null;
+        }
+    }
+
+    private void computeAnnounceBubblePosition(int cardHeightPx) {
+        if (announceBubbleLayoutParams == null || petLayoutParams == null) {
+            return;
+        }
+        int screenW = getScreenWidth();
+        int screenH = getScreenHeight();
+        int marginX = dpToPx(8f);
+
+        int bubbleX;
+        if (dockedRight) {
+            bubbleX = petLayoutParams.x - miniChatGapPx - miniChatWidthPx;
+            bubbleX = Math.max(marginX, bubbleX);
+        } else {
+            bubbleX = petLayoutParams.x + petLayoutParams.width + miniChatGapPx;
+            bubbleX = Math.min(Math.max(marginX, screenW - miniChatWidthPx - marginX), bubbleX);
+        }
+
+        int petCenterY = petLayoutParams.y + (petLayoutParams.height / 2);
+        int desiredY = petCenterY - (cardHeightPx / 2);
+        int minY = dpToPx(36f);
+        int maxY = Math.max(minY, screenH - cardHeightPx - dpToPx(48f));
+        int bubbleY = Math.max(minY, Math.min(maxY, desiredY));
+
+        announceBubbleLayoutParams.x = bubbleX;
+        announceBubbleLayoutParams.y = bubbleY;
+    }
+
+    private void scheduleAnnounceAutoCollapse(long delayMs) {
+        if (announceAutoCollapseRunnable != null) {
+            mainHandler.removeCallbacks(announceAutoCollapseRunnable);
+        }
+        announceAutoCollapseRunnable = this::collapseAnnounceBubbleAndFinish;
+        mainHandler.postDelayed(announceAutoCollapseRunnable, Math.max(1000L, delayMs));
+    }
+
+    private void collapseAnnounceBubbleAndFinish() {
+        removeAnnounceBubbleOnly();
+        if (floatingPetEnabled) {
+            if (running && visualState != VisualState.MINI_CHAT_OPEN) {
+                transitionToDockedTab();
+            } else {
+                syncWakeWordLifecycle();
+            }
+        } else {
+            // Alarm woke service temporarily while floating pet wasn't enabled: clean up & stopSelf
+            if (operatorBannerView == null) {
+                cleanupAllOverlaysAndMedia();
+                stopSelf();
+            } else {
+                detachPetViewOnly();
+            }
+        }
+    }
+
+    private void removeAnnounceBubbleOnly() {
+        if (announceAutoCollapseRunnable != null) {
+            mainHandler.removeCallbacks(announceAutoCollapseRunnable);
+            announceAutoCollapseRunnable = null;
+        }
+        if (announceBubbleRoot != null && windowManager != null) {
+            try {
+                windowManager.removeViewImmediate(announceBubbleRoot);
+            } catch (Exception ignored) {
+                try {
+                    windowManager.removeView(announceBubbleRoot);
+                } catch (Exception ignoredAgain) {
+                    // Already removed
+                }
+            }
+        }
+        announceBubbleRoot = null;
+        announceBubbleLayoutParams = null;
+    }
+
+    private void detachPetViewOnly() {
+        running = false;
+        if (petView != null) {
+            petView.stopAnimations();
+            if (windowManager != null) {
+                try {
+                    windowManager.removeViewImmediate(petView);
+                } catch (Exception ignored) {
+                    try {
+                        windowManager.removeView(petView);
+                    } catch (Exception ignoredAgain) {
+                        // Already detached
+                    }
+                }
+            }
+            petView = null;
+        }
+        petLayoutParams = null;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void requestTransientAudioFocus() {
+        if (audioManager == null) {
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (activeAudioFocusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                    activeAudioFocusRequest = new AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    )
+                        .setAudioAttributes(attrs)
+                        .setOnAudioFocusChangeListener(audioFocusListener)
+                        .build();
+                }
+                audioManager.requestAudioFocus(activeAudioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                );
+            }
+        } catch (Throwable ignored) {
+            // Safe fallback
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void abandonTransientAudioFocus() {
+        if (audioManager == null) {
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (activeAudioFocusRequest != null) {
+                    audioManager.abandonAudioFocusRequest(activeAudioFocusRequest);
+                    activeAudioFocusRequest = null;
+                }
+            } else if (audioFocusListener != null) {
+                audioManager.abandonAudioFocus(audioFocusListener);
+            }
+        } catch (Throwable ignored) {
+            // Safe fallback
+        }
+    }
+
+    private void acquireAnnounceWakeLock() {
+        try {
+            if (announceWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    announceWakeLock = pm.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "moss:FloatingPetAnnounceWakeLock"
+                    );
+                    announceWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (announceWakeLock != null) {
+                announceWakeLock.acquire(ANNOUNCE_WAKELOCK_TIMEOUT_MS);
+            }
+        } catch (Throwable ignored) {
+            // Ignore wake lock restrictions
+        }
+    }
+
+    private void releaseAnnounceWakeLock() {
+        if (announceWakeLock != null) {
+            try {
+                if (announceWakeLock.isHeld()) {
+                    announceWakeLock.release();
+                }
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+    }
+
+    private void shutdownAndroidTtsSafely() {
+        pendingAndroidTtsText = null;
+        pendingAndroidTtsGen = -1;
+        nativeTtsReady = false;
+        TextToSpeech tts = nativeAndroidTts;
+        nativeAndroidTts = null;
+        if (tts != null) {
+            try {
+                tts.stop();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+            try {
+                tts.shutdown();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+    }
+
+    private static void deleteFileSafely(File file) {
+        if (file != null && file.exists()) {
+            try {
+                file.delete();
+            } catch (Throwable ignored) {
+                // Ignore
+            }
+        }
+    }
+
+    private static String cleanSpokenAnnouncementText(String raw) {
+        if (TextUtils.isEmpty(raw)) {
+            return "";
+        }
+        String s = stripMoodPrefix(raw);
+        s = MOOD_TAG_PATTERN.matcher(s).replaceAll(" ");
+        s = STAGE_ASTERISK_PATTERN.matcher(s).replaceAll(" ");
+        s = STAGE_PAREN_ZH_PATTERN.matcher(s).replaceAll(" ");
+        s = STAGE_PAREN_EN_PATTERN.matcher(s).replaceAll(" ");
+        s = s.replaceAll("[#*`~]+", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        return s;
     }
 
     private void appendMiniHistory(String userText, String assistantText) {
@@ -3122,6 +4200,7 @@ public class MossFloatingPetService extends Service {
         mainHandler.removeCallbacks(longPressRunnable);
         mainHandler.removeCallbacks(autoFoldRunnable);
         cancelSnapAnimator();
+        removeAnnounceBubbleOnly();
         stopActiveCapture();
         stopTtsPlayback();
         closeFloatingCardOverlay();

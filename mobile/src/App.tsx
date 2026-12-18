@@ -83,6 +83,7 @@ import {
 import { evaluateProactiveMoment } from './core/proactiveCompanion';
 import {
   createPushToTalkController,
+  getGlobalAudioGeneration,
   getLiveOutputAudioLevel,
   looksIncompleteChineseTurn,
   playGentleReadyChime,
@@ -90,12 +91,22 @@ import {
   requestMicrophonePermission,
   setExternalOutputAudioLevel,
   startContinuousVoice,
+  stopAllVoiceOutput,
   stopSpeaking,
   type ContinuousVoiceHandle,
   type PushToTalkController,
 } from './core/voiceEngine';
-import { getStandaloneConfig, saveStandaloneConfig } from './core/localBrainStore';
-import { synthesizeBailianTts, verifyBailianApiKey } from './core/dashscopeDirect';
+import {
+  getStandaloneConfig,
+  markNativeFiredLocalSchedules,
+  saveStandaloneConfig,
+  syncAllSchedulesToNative,
+} from './core/localBrainStore';
+import {
+  stripStageDirections,
+  synthesizeBailianTts,
+  verifyBailianApiKey,
+} from './core/dashscopeDirect';
 import {
   startTelemetrySessionTracker,
   trackTelemetryEvent,
@@ -417,6 +428,7 @@ export const App: React.FC = () => {
   const isStreamingSpeakingRef = useRef(false);
   const turnBusyRef = useRef(false);
   const streamInFlightRef = useRef(false);
+  const proactiveGenRef = useRef(0);
   const streamingBadgeRef = useRef('');
   const pendingInteractionRef = useRef<PendingInteraction | null>(null);
   pendingInteractionRef.current = pendingInteraction;
@@ -743,35 +755,69 @@ export const App: React.FC = () => {
     };
   }, [showTransientSubtitle]);
 
-  // Speaks any proactive reminder / life moment aloud with the active stage voice (cached via Qwen3-TTS!)
+  // Speaks any proactive reminder / life moment aloud with the active stage voice (zero overlap!)
   const speakProactiveLine = useCallback(
-    async (text: string, targetMood: MossMood, badge: string, actionId?: string | null) => {
-      if (!text.trim()) return;
+    async (
+      text: string,
+      targetMood: MossMood,
+      badge: string,
+      actionId?: string | null,
+      opts?: { force?: boolean }
+    ) => {
+      const cleanText = stripStageDirections(text).trim();
+      if (!cleanText) return;
+      if (
+        !opts?.force &&
+        (turnBusyRef.current ||
+          isStreamingSpeakingRef.current ||
+          streamingQueueRef.current?.isPlaying())
+      ) {
+        return;
+      }
+
+      const myProactiveGen = ++proactiveGenRef.current;
       setMood(targetMood);
       if (actionId) setActionOverride(actionId);
-      showTransientSubtitle(text, badge, Math.max(7600, text.length * 340));
+      showTransientSubtitle(cleanText, badge, Math.max(7600, cleanText.length * 340));
       if (!profileRef.current.voiceOutput) {
         scheduleIdleReturn(4200);
         return;
       }
-      continuousRef.current?.pauseForTts();
+
+      const genBeforeSynth = getGlobalAudioGeneration();
+      let audioDataUrl: string | null = null;
       try {
         const stageSpec = getStageSpec(effectiveStageRef.current);
-        const res = await synthesizeVoiceLine(text, stageSpec.fixedVoice || profileRef.current.voice);
-        playQwen3Audio(res.audioDataUrl, text, {
-          onEnd: () => {
-            scheduleIdleReturn(1800);
-            continuousRef.current?.resumeAfterTts();
-          },
-        });
+        const res = await synthesizeVoiceLine(
+          cleanText,
+          stageSpec.fixedVoice || profileRef.current.voice
+        );
+        audioDataUrl = res.audioDataUrl;
       } catch {
-        playQwen3Audio(null, text, {
-          onEnd: () => {
-            scheduleIdleReturn(1800);
-            continuousRef.current?.resumeAfterTts();
-          },
-        });
+        audioDataUrl = null;
       }
+
+      // Abort cleanly if superseded by another voice line, active user turn, or global audio reset
+      if (
+        myProactiveGen !== proactiveGenRef.current ||
+        getGlobalAudioGeneration() !== genBeforeSynth ||
+        (!opts?.force &&
+          (turnBusyRef.current ||
+            isStreamingSpeakingRef.current ||
+            streamingQueueRef.current?.isPlaying()))
+      ) {
+        return;
+      }
+
+      continuousRef.current?.pauseForTts();
+      streamingQueueRef.current?.interrupt();
+      stopAllVoiceOutput();
+      playQwen3Audio(audioDataUrl, cleanText, {
+        onEnd: () => {
+          scheduleIdleReturn(1800);
+          continuousRef.current?.resumeAfterTts();
+        },
+      });
     },
     [scheduleIdleReturn, showTransientSubtitle]
   );
@@ -838,6 +884,7 @@ export const App: React.FC = () => {
 
   const presentAgentResponse = useCallback(
     (resp: AgentTurnResponse, opts?: { streamedChunkCount?: number }) => {
+      proactiveGenRef.current += 1;
       if (resp.tasks) setTasks(resp.tasks);
       if (resp.pendingConfirmations) setPendingConfirmations(resp.pendingConfirmations);
       if (resp.evolution) {
@@ -949,10 +996,11 @@ export const App: React.FC = () => {
   }, []);
 
   const abortInFlightTurn = useCallback(() => {
+    proactiveGenRef.current += 1;
     streamingQueueRef.current?.interrupt();
     isStreamingSpeakingRef.current = false;
     setOutAudioLevel(0);
-    stopSpeaking();
+    stopAllVoiceOutput();
 
     const wasInFlight = Boolean(
       activeTurnAbortRef.current || streamInFlightRef.current || turnBusyRef.current
@@ -1107,7 +1155,7 @@ export const App: React.FC = () => {
               },
             });
           } else if (profileRef.current.voiceOutput && promptText) {
-            void speakProactiveLine(promptText, 'speaking', promptBadge);
+            void speakProactiveLine(promptText, 'speaking', promptBadge, null, { force: true });
           } else {
             setMood('idle');
             continuousRef.current?.resumeAfterTts();
@@ -1601,6 +1649,13 @@ export const App: React.FC = () => {
 
     return subscribeProactiveEvents(
       (payload) => {
+        if (
+          turnBusyRef.current ||
+          isStreamingSpeakingRef.current ||
+          streamingQueueRef.current?.isPlaying()
+        ) {
+          return;
+        }
         presentAgentResponse(payload);
       },
       (alert: WatchAlert) => {
@@ -1614,18 +1669,86 @@ export const App: React.FC = () => {
             if (res.watches) setWatches(res.watches);
           })
           .catch(() => {});
+        if (alert.id) {
+          void ackAlerts([alert.id]).catch(() => {});
+        }
+        if (
+          turnBusyRef.current ||
+          isStreamingSpeakingRef.current ||
+          streamingQueueRef.current?.isPlaying()
+        ) {
+          triggerOverheadToast({
+            type: 'checkin',
+            primary: alert.title || alert.badge || '定时提醒',
+            secondary: (alert.text || alert.summary || '').slice(0, 32),
+          });
+          return;
+        }
         presentAgentResponse({
           text: alert.text || alert.summary,
           mood: (alert.mood as MossMood) || 'celebrate',
           actionBadge: alert.badge || `监控动态 · ${alert.title}`,
           audioDataUrl: alert.audioDataUrl || null,
         });
-        if (alert.id) {
-          void ackAlerts([alert.id]).catch(() => {});
-        }
       }
     );
-  }, [profile.onboarded, serverEpoch, presentAgentResponse, showTransientSubtitle]);
+  }, [profile.onboarded, serverEpoch, presentAgentResponse, showTransientSubtitle, triggerOverheadToast]);
+
+  // Sync local schedules & voice settings to Android AlarmManager on startup and config changes
+  useEffect(() => {
+    if (!ready || !profile.onboarded) return;
+    void syncAllSchedulesToNative().catch(() => {});
+  }, [
+    ready,
+    profile.onboarded,
+    profile.voice,
+    profile.voiceOutput,
+    profile.speciesId,
+    effectiveStageLevel,
+    serverEpoch,
+  ]);
+
+  // Receive Android native schedule fire events so JS marks them fired & shows subtitle without double-speaking
+  useEffect(() => {
+    if (!ready || !profile.onboarded) return;
+    let disposed = false;
+    let unsubscribe: (() => void) | null = null;
+    const bridge = nativePhoneBridge as typeof nativePhoneBridge & {
+      onNativeScheduleFired?: (
+        cb: (ev: { id: string; title: string; message: string; firedAt: number }) => void
+      ) => Promise<() => void>;
+    };
+    void bridge
+      .onNativeScheduleFired?.((ev) => {
+        if (disposed || !ev?.id) return;
+        markNativeFiredLocalSchedules([{ id: ev.id, firedAt: ev.firedAt || Date.now() }]);
+        const msg = stripStageDirections(ev.message || ev.title || '定时提醒到点啦').trim();
+        triggerOverheadToast({
+          type: 'checkin',
+          primary: ev.title || '定时提醒',
+          secondary: msg.slice(0, 32),
+        });
+        if (
+          !turnBusyRef.current &&
+          !isStreamingSpeakingRef.current &&
+          !streamingQueueRef.current?.isPlaying()
+        ) {
+          showTransientSubtitle(msg, `定时提醒 · ${ev.title || '准点到达'}`, 7500);
+        }
+      })
+      .then((fn) => {
+        if (disposed) {
+          fn?.();
+        } else {
+          unsubscribe = fn ?? null;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [ready, profile.onboarded, showTransientSubtitle, triggerOverheadToast]);
 
   // System Share-To-Moss Receiver (WeChat / Xiaohongshu / Douyin / Browser -> Moss summary + memory)
   const processSharedContent = useCallback(
@@ -1836,7 +1959,16 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!ready || !profile.onboarded || !profile.permissions.proactiveReminders) return;
     const checkMoment = () => {
-      if (mood === 'speaking' || mood === 'thinking' || showGuidedIntro) return;
+      if (
+        mood === 'speaking' ||
+        mood === 'thinking' ||
+        showGuidedIntro ||
+        turnBusyRef.current ||
+        isStreamingSpeakingRef.current ||
+        streamingQueueRef.current?.isPlaying()
+      ) {
+        return;
+      }
       const openTasks = tasks.filter((t) => !t.done);
       const sessionMinutes = (Date.now() - sessionStartMsRef.current) / 60_000;
       const moment = evaluateProactiveMoment({

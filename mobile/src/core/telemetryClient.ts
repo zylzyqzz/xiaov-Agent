@@ -47,7 +47,7 @@ const STANDALONE_CONFIG_KEY = 'voo_standalone_v5_config';
 
 const PING_INTERVAL_MS = 60_000;
 const MAX_DURATION_SEC_PER_PING = 3600;
-const DEFAULT_APP_VERSION = '5.0.0';
+const DEFAULT_APP_VERSION = '5.0.1';
 
 let memoryAnonId = '';
 let memoryTelemetryEnabled: boolean | null = null;

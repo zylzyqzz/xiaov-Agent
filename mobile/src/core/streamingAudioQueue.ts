@@ -7,7 +7,12 @@
  * suspended or CORS-restricted), and supports instant voice barge-in interruption.
  */
 
-import { markExternalTtsStarted, setExternalOutputAudioLevel } from './voiceEngine';
+import {
+  markExternalTtsStarted,
+  registerSpeechInterruptor,
+  setExternalOutputAudioLevel,
+  stopAllVoiceOutput,
+} from './voiceEngine';
 
 export interface StreamingAudioChunk {
   seq: number;
@@ -62,9 +67,13 @@ export class StreamingAudioQueue {
   private silentFrameCount = 0;
   private syntheticPhase = 0;
   private smoothedRms = 0;
+  private unregisterInterruptor: (() => void) | null = null;
 
   constructor(callbacks: StreamingAudioQueueCallbacks = {}) {
     this.callbacks = { ...callbacks };
+    this.unregisterInterruptor = registerSpeechInterruptor(() => {
+      this.interruptInternal();
+    });
   }
 
   public setCallbacks(callbacks: StreamingAudioQueueCallbacks): void {
@@ -119,6 +128,10 @@ export class StreamingAudioQueue {
   }
 
   public interrupt(): void {
+    this.interruptInternal();
+  }
+
+  private interruptInternal(): void {
     this.generation += 1;
     this.stopVolumeLoop();
     this.teardownCurrentAudio();
@@ -149,7 +162,11 @@ export class StreamingAudioQueue {
   }
 
   public dispose(): void {
-    this.interrupt();
+    if (this.unregisterInterruptor) {
+      this.unregisterInterruptor();
+      this.unregisterInterruptor = null;
+    }
+    this.interruptInternal();
     setExternalOutputAudioLevel(0);
     if (this.audioCtx) {
       try {
@@ -245,6 +262,10 @@ export class StreamingAudioQueue {
       void this.playNext(gen);
       return;
     }
+
+    // Kill any legacy playQwen3Audio, speechSynthesis, or native floating-pet speech before playing
+    stopAllVoiceOutput({ keepStreamingQueue: true });
+    if (gen !== this.generation) return;
 
     this.playing = true;
     this.currentItem = next;

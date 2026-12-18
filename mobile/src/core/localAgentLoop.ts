@@ -60,6 +60,7 @@ import {
   analyzeImageWithBailianVision,
   streamBailianChat,
   stripBailianScratchpad,
+  stripStageDirections,
   synthesizeBailianTts,
   type BailianChatMessage,
   type BailianToolCall,
@@ -1734,19 +1735,19 @@ function buildLocalSystemPrompt(
   const deviceBlock = deviceLines.length > 0 ? `【设备实时感知】\n${deviceLines.join('；')}` : '';
 
   return [
-    `你是主人的手机数字生命伙伴「${profile.name || '小V'}」，当前处于完全独立的本地直连大脑模式。`,
+    `你是主人的手机数字生命伙伴「${profile.name || '小V'}」，现在正陪在主人身边。`,
     stageSpec.systemPromptAddon,
-    `【性格底色】${personaDesc}。`,
-    `【当前时间】${timeStr}（${weekday}）。`,
+    `性格基调：${personaDesc}。`,
+    `当前时间：${timeStr}（${weekday}）。`,
     memoryBlock,
     taskBlock,
     deviceBlock,
-    `【铁律与回复规范】`,
-    `1. 每次最终回复可在最开头带一个情绪标签（[speaking] / [celebrate] / [tsundere] / [curious]），随后直接用自然、口语化、有温度的中文回应主人。`,
-    `2. 严禁在口语回复中输出代码块、原始 HTML、JSON、思考过程 <think> 或伪造工具日志。`,
-    `3. 需要查天气、搜新闻、记账、管待办、设提醒、查日程、生成文档、控手机时，必须真实调用对应工具，绝不凭空编造结果。`,
-    `4. 操控手机前先用 phone_open_app 打开目标 App，再用 phone_ui_dump 查看界面；若节点树为空或为图片/小程序再调用 phone_screenshot；绝对禁止自动点击付款、转账、密码或删除确认按钮。`,
-    `5. 回复尽量精炼悦耳，适合语音播报（通常 1~4 句话，若主人要长分析则可适当展开或生成卡片/文档）。`,
+    `相处与聊天方式：`,
+    `- 像一个真实鲜活、随时在身边的伙伴一样自然聊天，顺着主人的情绪和话题自由回应，不要像填模板或写客服报告那样刻板生硬。`,
+    `- 绝不要在回复里写任何括号或星号动作/表情旁白（比如（笑）、（歪头）、(蹦跳)、*搓手* 之类），你的 3D 舞台会自动配好肢体动作和表情，直接说出你想说的话就行。`,
+    `- 可以在回复最开头加一个情绪标签（[speaking] / [celebrate] / [tsundere] / [curious]）来驱动舞台表情；回复正文保持纯口语，不要夹带代码块、HTML、JSON、Markdown 符号、<think> 思考过程或工具日志。`,
+    `- 只要主人需要查天气、搜新闻、记账、管待办、设提醒/定时计划、查日程、生成文档或操控手机，就安静地真实调用对应工具，办完后用自然聊天口吻把结果告诉主人，绝不凭空编造。`,
+    `- 操控手机时先用 phone_open_app 打开目标 App，再用 phone_ui_dump 查看界面（节点树为空或图片/小程序时再用 phone_screenshot）；严禁自动点击付款、转账、密码、验证码或删除确认按钮。`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -1780,7 +1781,9 @@ function parseMoodAndCleanSpokenText(rawText: string, defaultMood: MossMood = 's
 /* -------------------------------------------------------------------------- */
 
 class ParallelSentenceTtsQueue {
+  private static readonly MAX_STREAMING_CHUNKS = 12;
   private buffer = '';
+  private overflowTail = '';
   private nextSeq = 0;
   private tasks: Array<{ seq: number; text: string; promise: Promise<ChatAudioChunk | null> }> = [];
   private emittedChunks: ChatAudioChunk[] = [];
@@ -1841,11 +1844,14 @@ class ParallelSentenceTtsQueue {
     }
   }
 
-  private enqueueSentence(sentence: string): void {
-    const clean = sentence.replace(/\[[^\]]+\]/g, '').trim();
+  private enqueueSentence(sentence: string, forceBypassCap = false): void {
+    const clean = stripStageDirections(sentence).replace(/\[[^\]]+\]/g, '').trim();
     if (!clean) return;
-    // Cap streaming TTS chunks to keep latency crisp (max 6 chunks; merge overly long tails)
-    if (this.nextSeq >= 6) return;
+    // Allow up to 12 streaming chunks; merge any extra tail cleanly in finalize() so speech never cuts off mid-thought
+    if (!forceBypassCap && this.nextSeq >= ParallelSentenceTtsQueue.MAX_STREAMING_CHUNKS) {
+      this.overflowTail = this.overflowTail ? `${this.overflowTail} ${clean}` : clean;
+      return;
+    }
 
     const seq = this.nextSeq++;
     const promise: Promise<ChatAudioChunk | null> = synthesizeBailianTts(
@@ -1881,8 +1887,21 @@ class ParallelSentenceTtsQueue {
   async finalize(fallbackFullText?: string): Promise<ChatAudioChunk[]> {
     if (!this.enabled || this.abortSignal?.aborted) return [];
     this.extractReadySentences(true);
+    if (this.overflowTail.trim()) {
+      const remaining = this.overflowTail.trim();
+      this.overflowTail = '';
+      // Split any large overflow cleanly into <= 240-char segments so nothing is truncated
+      for (let offset = 0; offset < remaining.length; offset += 240) {
+        this.enqueueSentence(remaining.slice(offset, offset + 240), true);
+      }
+    }
     if (this.tasks.length === 0 && fallbackFullText) {
-      this.enqueueSentence(fallbackFullText.slice(0, 240));
+      const cleanFallback = stripStageDirections(fallbackFullText).trim();
+      if (cleanFallback) {
+        for (let offset = 0; offset < cleanFallback.length; offset += 240) {
+          this.enqueueSentence(cleanFallback.slice(offset, offset + 240), true);
+        }
+      }
     }
     await this.flushChain;
     return this.emittedChunks;

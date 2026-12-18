@@ -254,6 +254,28 @@ export interface FloatingPetConfigSnapshot {
   cardOpenMode: CardOpenMode;
 }
 
+export interface NativeScheduleSyncItem {
+  id: string;
+  title: string;
+  message: string;
+  nextRunAt: number | null;
+  active: boolean;
+}
+
+export interface NativeSchedulesSyncPayload {
+  schedules: NativeScheduleSyncItem[];
+  bailianApiKey?: string;
+  voice?: string;
+  voiceOutput?: boolean;
+}
+
+export interface NativeScheduleFiredEvent {
+  id: string;
+  title: string;
+  message: string;
+  firedAt: number;
+}
+
 interface MossPhoneBridgePlugin {
   calendarAdd(options: CalendarAddOptions): Promise<{
     ok: boolean;
@@ -408,6 +430,21 @@ interface MossPhoneBridgePlugin {
     message?: string;
     error?: string;
   }>;
+  syncNativeSchedules?(options: NativeSchedulesSyncPayload): Promise<{
+    ok?: boolean;
+    scheduledCount?: number;
+  }>;
+  consumeFiredNativeSchedules?(): Promise<{
+    ok?: boolean;
+    fired?: Array<{ id: string; title?: string; message?: string; firedAt: number }>;
+  }>;
+  stopFloatingPetSpeech?(): Promise<{
+    ok?: boolean;
+  }>;
+  addListener?(
+    eventName: 'nativeScheduleFired',
+    listenerFunc: (ev: NativeScheduleFiredEvent) => void
+  ): Promise<PluginListenerHandle>;
 }
 
 export type NativeSpeechState = 'listening' | 'idle';
@@ -1490,6 +1527,109 @@ export const nativePhoneBridge = {
     }
     return null;
   },
+
+  async syncNativeSchedules(
+    payload: NativeSchedulesSyncPayload
+  ): Promise<{ ok: boolean; scheduledCount?: number }> {
+    if (!isNativeAndroid()) {
+      return { ok: false, scheduledCount: 0 };
+    }
+    try {
+      if (typeof MossPhoneBridge.syncNativeSchedules === 'function') {
+        const res = await MossPhoneBridge.syncNativeSchedules({
+          schedules: Array.isArray(payload.schedules) ? payload.schedules : [],
+          ...(payload.bailianApiKey !== undefined
+            ? { bailianApiKey: String(payload.bailianApiKey || '').trim() }
+            : {}),
+          ...(payload.voice !== undefined ? { voice: String(payload.voice || '').trim() } : {}),
+          ...(typeof payload.voiceOutput === 'boolean'
+            ? { voiceOutput: payload.voiceOutput }
+            : {}),
+        });
+        return {
+          ok: Boolean(res?.ok ?? true),
+          ...(typeof res?.scheduledCount === 'number'
+            ? { scheduledCount: res.scheduledCount }
+            : {}),
+        };
+      }
+      return { ok: false, scheduledCount: 0 };
+    } catch {
+      return { ok: false, scheduledCount: 0 };
+    }
+  },
+
+  async consumeFiredNativeSchedules(): Promise<
+    Array<{ id: string; title?: string; message?: string; firedAt: number }>
+  > {
+    if (!isNativeAndroid()) {
+      return [];
+    }
+    try {
+      if (typeof MossPhoneBridge.consumeFiredNativeSchedules === 'function') {
+        const res = await MossPhoneBridge.consumeFiredNativeSchedules();
+        if (Array.isArray(res?.fired)) {
+          return res.fired
+            .filter(
+              (item): item is { id: string; title?: string; message?: string; firedAt: number } =>
+                Boolean(item && typeof item.id === 'string' && typeof item.firedAt === 'number')
+            )
+            .map((item) => ({
+              id: item.id,
+              ...(typeof item.title === 'string' ? { title: item.title } : {}),
+              ...(typeof item.message === 'string' ? { message: item.message } : {}),
+              firedAt: item.firedAt,
+            }));
+        }
+      }
+    } catch {
+      // Ignore native bridge read errors
+    }
+    return [];
+  },
+
+  async stopFloatingPetSpeech(): Promise<void> {
+    if (!isNativeAndroid()) {
+      return;
+    }
+    try {
+      if (typeof MossPhoneBridge.stopFloatingPetSpeech === 'function') {
+        await MossPhoneBridge.stopFloatingPetSpeech();
+      }
+    } catch {
+      // Ignore native bridge stop speech failures
+    }
+  },
+
+  async onNativeScheduleFired(
+    cb: (ev: NativeScheduleFiredEvent) => void
+  ): Promise<() => void> {
+    if (!isNativeAndroid() || typeof MossPhoneBridge.addListener !== 'function') {
+      return () => {};
+    }
+    try {
+      const handle = await MossPhoneBridge.addListener('nativeScheduleFired', (raw) => {
+        if (!raw || typeof raw.id !== 'string') {
+          return;
+        }
+        cb({
+          id: raw.id,
+          title: typeof raw.title === 'string' ? raw.title : '',
+          message: typeof raw.message === 'string' ? raw.message : '',
+          firedAt: typeof raw.firedAt === 'number' ? raw.firedAt : Date.now(),
+        });
+      });
+      return () => {
+        try {
+          void handle.remove();
+        } catch {
+          // Ignore remove failures
+        }
+      };
+    } catch {
+      return () => {};
+    }
+  },
 };
 
 export async function checkSystemPermissions(): Promise<SystemPermissionsSnapshot> {
@@ -1556,6 +1696,28 @@ export async function showNotification(payload: {
 
 export async function consumeSharedContent(): Promise<SharedContentPayload | null> {
   return nativePhoneBridge.consumeSharedContent();
+}
+
+export async function syncNativeSchedules(
+  payload: NativeSchedulesSyncPayload
+): Promise<{ ok: boolean; scheduledCount?: number }> {
+  return nativePhoneBridge.syncNativeSchedules(payload);
+}
+
+export async function consumeFiredNativeSchedules(): Promise<
+  Array<{ id: string; title?: string; message?: string; firedAt: number }>
+> {
+  return nativePhoneBridge.consumeFiredNativeSchedules();
+}
+
+export async function stopFloatingPetSpeech(): Promise<void> {
+  return nativePhoneBridge.stopFloatingPetSpeech();
+}
+
+export async function onNativeScheduleFired(
+  cb: (ev: NativeScheduleFiredEvent) => void
+): Promise<() => void> {
+  return nativePhoneBridge.onNativeScheduleFired(cb);
 }
 
 /* -------------------------------------------------------------------------- */

@@ -231,12 +231,76 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Scratchpad & Code-Leak Sanitization                                       */
+/*  Scratchpad, Stage-Direction & Code-Leak Sanitization                      */
 /* -------------------------------------------------------------------------- */
+
+const STAGE_DIRECTION_KEYWORD_RE =
+  /(?:笑|眨|跳|蹦|歪头|点头|摇头|挥手|搓手|插兜|响指|甩|呆毛|尾巴|鼓肚子|擦汗|害羞|脸红|撇嘴|瞪|眯|凑近|哼|嘿|嘻|噗|咳|叹气|眨巴|拍胸|大拇指|比心|耸肩|托腮|叉腰|哈欠|懒腰|小声|嘀咕|得意|骄傲|开心|兴奋|委屈|认真|偷笑|坏笑|挑眉|墨镜|抱臂|扭|晃|转圈|鞠躬|敬礼|捂嘴|捂脸|摸头|蹭|扑|翻白眼|喘气|流汗|冒烟|星星眼|吐舌|眨眼|跺脚|招手|伸手|拍手|鼓掌|嘟嘴|鼓腮|仰头|低头|摆手|举手|比划|竖耳|摇尾|打滚|蹦跶|跳脚|眨了眨|看了看|顿了顿|轻声|嘀咕着|笑着|说着|想着|看着|盯着|眯眼|抿嘴|撇了撇|哼了一声|清了清嗓子|深吸|摊手|挠头|鼓气|炸毛|呼噜|摇晃|转身|起身|弯腰|拍拍|揉眼|摸摸|戳|呲牙|虎牙|推眼镜|推墨镜|拉围巾|小跑|冲刺|坐下|蹲下|漂浮|飘起|放光|闪烁|放电|噼啪|咔嚓|啪叽)/;
+
+const STAGE_DIRECTION_SUFFIX_RE = /(?:着|了一下|了一声|的样子|脸|状)$/;
+
+const FACTUAL_PAREN_RE =
+  /^(?:v?\d+(?:\.\d+)*|\d+\s*(?:°C|℃|℉|%|km\/h|km|m|cm|mm|kg|g|元|块|点|分|秒|小时|天|月|日|年|px|MB|GB|KB|ms|s|min|h)|(?:今天|明天|后天|昨天|上午|下午|晚上|凌晨|周一|周二|周三|周四|周五|周六|周日|星期[一二三四五六日天]|UTC[+-]\d+)[^（）()]*)$/i;
+
+function isStageDirectionText(inner: string): boolean {
+  const trimmed = inner.trim();
+  if (!trimmed) return true;
+  if (FACTUAL_PAREN_RE.test(trimmed)) return false;
+  return STAGE_DIRECTION_KEYWORD_RE.test(trimmed) || STAGE_DIRECTION_SUFFIX_RE.test(trimmed);
+}
+
+/**
+ * Removes roleplay physical-action narration such as `*搓手*`, `（蹦跳）`, `(歪头)`
+ * while preserving factual parentheses like `(25°C)`, `(明天9点)`, `(v5.0)`.
+ */
+export function stripStageDirections(text: string): string {
+  let s = String(text || '');
+  if (!s) return '';
+
+  // Handle **bold** first so double asterisks never leave stray `*` behind
+  s = s.replace(/\*\*([^*\n]{1,80})\*\*/g, (_m, inner: string) =>
+    inner.length <= 40 && isStageDirectionText(inner) ? '' : inner
+  );
+
+  // Strip markdown/roleplay single-asterisk actions like *挥手*, *挠头笑*, *打响指*
+  s = s.replace(/\*[^*\n]{1,40}\*/g, '');
+
+  // Strip Chinese parenthetical stage/expression/action narration
+  s = s.replace(/（([^（）\n]{1,36})）/g, (full, inner: string) =>
+    isStageDirectionText(inner) ? '' : full
+  );
+
+  // Strip ASCII parenthetical stage/expression/action narration
+  s = s.replace(/\(([^()\n]{1,36})\)/g, (full, inner: string) =>
+    isStageDirectionText(inner) ? '' : full
+  );
+
+  // Clean stray spaces & orphan leading punctuation left behind after stripping
+  s = s.replace(/[ \t]{2,}/g, ' ');
+  s = s.replace(/[ \t]+([，。！？；：、,.!?;:])/g, '$1');
+  s = s.replace(/([，。！？；：、])[ \t]+/g, '$1');
+  s = s.replace(/^(\s*\[[a-z_]+\])[，,、；;：:\s]+/i, '$1 ');
+  s = s.replace(/^[，,、；;：:\s]+/, '');
+  s = s.replace(/(\n)[，,、；;：:\s]+/g, '$1');
+  return s.trim();
+}
+
+function hasUnclosedTrailingStageMarker(raw: string): boolean {
+  const tail = raw.slice(-40);
+  if (!tail) return false;
+  if (tail.lastIndexOf('（') > tail.lastIndexOf('）')) return true;
+  if (tail.lastIndexOf('(') > tail.lastIndexOf(')')) return true;
+  const lastLine = tail.slice(tail.lastIndexOf('\n') + 1);
+  const withoutPairedStars = lastLine
+    .replace(/\*\*[^*\n]+\*\*/g, '')
+    .replace(/\*[^*\n]+\*/g, '');
+  if (withoutPairedStars.includes('*')) return true;
+  return false;
+}
 
 /**
  * Strips `<think>...</think>`, `[thinking]...[/thinking]`, fenced code blocks,
- * raw HTML blocks, and leaked synthetic tool logs from LLM replies.
+ * raw HTML blocks, leaked synthetic tool logs, and roleplay stage directions from LLM replies.
  */
 export function stripBailianScratchpad(raw: string): string {
   let s = String(raw || '');
@@ -277,12 +341,15 @@ export function stripBailianScratchpad(raw: string): string {
   );
   s = s.replace(/^\s*\{[\s\S]*"(?:tool|tool_calls|function|arguments)"[\s\S]*\}\s*$/gm, '');
 
+  // 4. Strip physical/expression stage-direction narration
+  s = stripStageDirections(s);
+
   return s.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /**
- * Stateful incremental cleaner for streaming text deltas so `<think>...</think>`
- * and fenced code blocks never leak into `onTextDelta`.
+ * Stateful incremental cleaner for streaming text deltas so `<think>...</think>`,
+ * fenced code blocks, and partial stage directions never leak into `onTextDelta`.
  */
 class StreamingCleanAccumulator {
   private raw = '';
@@ -317,6 +384,21 @@ class StreamingCleanAccumulator {
       return { delta: '', clean: this.getClean().slice(0, this.emittedLen) };
     }
 
+    // Hold back if trailing 40 chars contain an unclosed `（`, `(`, or `*` stage-direction marker
+    if (hasUnclosedTrailingStageMarker(this.raw)) {
+      return { delta: '', clean: this.getClean().slice(0, this.emittedLen) };
+    }
+
+    const clean = stripBailianScratchpad(this.raw);
+    if (clean.length <= this.emittedLen) {
+      return { delta: '', clean };
+    }
+    const delta = clean.slice(this.emittedLen);
+    this.emittedLen = clean.length;
+    return { delta, clean };
+  }
+
+  flush(): { delta: string; clean: string } {
     const clean = stripBailianScratchpad(this.raw);
     if (clean.length <= this.emittedLen) {
       return { delta: '', clean };
@@ -638,6 +720,13 @@ export async function streamBailianChat(
         params.onToolCallsDetected?.(finalToolCalls);
       }
 
+      if (finalToolCalls.length === 0) {
+        const flushed = accumulator.flush();
+        if (flushed.delta) {
+          params.onTextDelta?.(flushed.delta, flushed.clean);
+        }
+      }
+
       const cleanContent = accumulator.getClean();
       const rawContent = accumulator.getRaw();
 
@@ -706,7 +795,7 @@ function putCachedTtsClip(key: string, val: { audioDataUrl: string; voice: strin
 }
 
 function cleanTextForTts(text: string): string {
-  return String(text || '')
+  return stripStageDirections(String(text || ''))
     .replace(/\[[^\]]+\]/g, '')
     .replace(/[*_`#>~]/g, '')
     .replace(/https?:\/\/\S+/g, '')

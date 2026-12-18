@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v5.0.0_OpenSource-10b981?style=flat-square" alt="Version v5.0.0" />
+  <img src="https://img.shields.io/badge/Version-v5.0.1_OpenSource-10b981?style=flat-square" alt="Version v5.0.1" />
   <img src="https://img.shields.io/badge/Platform-Android_APK_(Capacitor_+_Three.js)-3b82f6?style=flat-square" alt="Android APK" />
   <img src="https://img.shields.io/badge/Backend-Zero_Server_(Direct_Device_API)-f59e0b?style=flat-square" alt="Zero Server" />
   <img src="https://img.shields.io/badge/AI_Ready-AGENT__DELIVER.md-8b5cf6?style=flat-square" alt="Agent Deliver" />
@@ -57,14 +57,14 @@
 请阅读 https://github.com/zylzyqzz/xiaov-Agent 里的 AGENT_DELIVER.md，帮我快速交付最新版 Voo 小V Android APK 的可直接点击下载链接和手机扫码二维码；如果我需要改名字或定制人设，再帮我从源码编译打包。
 ```
 
-> 🤖 智能体会自动优先读取 GitHub Releases（10 秒直出 `Voo-v5.0.0-opensource-release.apk` 下载链接与二维码）；若你需要定制宠物名/默认人设，它会自动执行本地或 CI 构建并把专属 APK 交到你手上。
+> 🤖 智能体会自动优先读取 GitHub Releases（10 秒直出 `Voo-v5.0.1-opensource-release.apk` 下载链接与二维码）；若你需要定制宠物名/默认人设，它会自动执行本地或 CI 构建并把专属 APK 交到你手上。
 
 ---
 
 ## 📱 手动 3 分钟快速开始
 
 1. **下载安装包**
-   直接访问官网 [**https://v.aimj.xin**](https://v.aimj.xin)（国内直连高速下载 + 手机扫码）或前往 [GitHub Releases 发布页](https://github.com/zylzyqzz/xiaov-Agent/releases/latest) 下载最新版 `Voo-v5.0.0-opensource-release.apk` 并安装到 Android 手机（Android 8.0+ 推荐）。
+   直接访问官网 [**https://v.aimj.xin**](https://v.aimj.xin)（国内直连高速下载 + 手机扫码）或前往 [GitHub Releases 发布页](https://github.com/zylzyqzz/xiaov-Agent/releases/latest) 下载最新版 `Voo-v5.0.1-opensource-release.apk` 并安装到 Android 手机（Android 8.0+ 推荐）。
 2. **获取阿里云百炼 API Key**
    打开 [阿里云百炼控制台](https://bailian.console.aliyun.com/) → 创建并复制你的 `sk-...` API Key（新号免费送百万额度）。
 3. **跟着 Lv.5 小V 语音引导完成激活**
@@ -76,7 +76,7 @@
 
 ### 方式一：GitHub Actions 一键云端打包（推荐，Fork 即可用）
 本仓库已内置 [`.github/workflows/build-apk.yml`](./.github/workflows/build-apk.yml)：
-- Fork 本仓库后，在 **Actions → Build & Release Voo Android APK** 点击 **Run workflow**（或推送 `v*` 标签如 `git tag v5.0.0 && git push origin v5.0.0`）。
+- Fork 本仓库后，在 **Actions → Build & Release Voo Android APK** 点击 **Run workflow**（或推送 `v*` 标签如 `git tag v5.0.1 && git push origin v5.0.1`）。
 - **零 Secrets 开箱即用**：未配置签名 Secrets 时，工作流会自动生成 CI 发布签名证书并产出可直接安装的已签名 APK；若你需要长期固定同一签名覆盖安装，可在仓库 Secrets 配置：
   - `ANDROID_KEYSTORE_BASE64`
   - `MOSS_KEYSTORE_PASSWORD`

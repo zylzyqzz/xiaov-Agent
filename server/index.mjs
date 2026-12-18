@@ -114,6 +114,7 @@ const WEBSITE_DIR = path.resolve(import.meta.dirname, '..', 'website');
 const BRAND_DIR = path.resolve(import.meta.dirname, '..', 'assets', 'brand');
 const RELEASE_DIR = path.resolve(import.meta.dirname, '..', 'release');
 const APK_CANDIDATES = [
+  'Voo-v5.0.1-opensource-release.apk',
   'Voo-v5.0.0-opensource-release.apk',
   'Voo-v4.1.0-release.apk',
   'Voo-v4.0.2-release.apk',
@@ -1381,14 +1382,14 @@ const server = http.createServer(async (req, res) => {
       const apkSizeBytes = apk ? fs.statSync(apk.filePath).size : 0;
       return sendJson(res, 200, {
         ok: true,
-        versionCode: 500,
-        versionName: '5.0.0',
+        versionCode: 501,
+        versionName: '5.0.1',
         minVersionCode: 100,
         releaseDate: '2026-12-18',
         apkUrl: '/download/Moss.apk',
         apkSizeBytes,
         changelog: [
-          'V5.0.0 开源独立版：支持自带 API Key 本地直连，新增可随时关闭的 100% 匿名产品遥测与实时统计看板',
+          'V5.0.1 对话丝滑与准点定时大升级：彻底去除括号动作旁白、人设更自然自由、全局单通道防语音重叠、Android 原生后台精准闹钟与悬浮小V 准点主动开口播报',
         ],
       });
     }
@@ -1461,7 +1462,7 @@ const server = http.createServer(async (req, res) => {
       const evolution = getEvolutionState();
       return sendJson(res, 200, {
         ok: true,
-        version: '5.0.0',
+        version: '5.0.1',
         deviceId: getCurrentTenantId(),
         brain: `DeepSeek (${process.env.DEEPSEEK_MODEL || 'deepseek-chat'})`,
         voice: `Alibaba DashScope (${process.env.QWEN_TTS_MODEL || 'qwen3-tts-flash'})`,

@@ -1,7 +1,7 @@
-import { isNativeAndroid } from './nativeBridge';
+import { isNativeAndroid, nativePhoneBridge } from './nativeBridge';
 import { getActiveApiBase, getOrCreateDeviceId, getRemoteConfig } from './apiClient';
 import { getStandaloneConfig } from './localBrainStore';
-import { transcribeBailianAsr } from './dashscopeDirect';
+import { stripStageDirections, transcribeBailianAsr } from './dashscopeDirect';
 import type { VoiceBargeInMode } from '../types';
 
 /**
@@ -24,6 +24,19 @@ let isAudioPlaying = false;
 let liveMicLevel = 0;
 let externalOutLevel = 0;
 let externalTtsStartedAt = 0;
+let globalAudioGen = 0;
+const speechInterruptors = new Set<() => void>();
+
+export function getGlobalAudioGeneration(): number {
+  return globalAudioGen;
+}
+
+export function registerSpeechInterruptor(fn: () => void): () => void {
+  speechInterruptors.add(fn);
+  return () => {
+    speechInterruptors.delete(fn);
+  };
+}
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -125,23 +138,51 @@ export function getLiveOutputAudioLevel(): number {
   return Math.max(internalLevel, externalOutLevel);
 }
 
-export function stopSpeaking(): void {
+export function stopAllVoiceOutput(opts?: { keepStreamingQueue?: boolean }): void {
+  globalAudioGen += 1;
   isAudioPlaying = false;
   externalOutLevel = 0;
   if (currentAudio) {
+    const audio = currentAudio;
+    currentAudio = null;
     try {
-      currentAudio.pause();
-      currentAudio.currentTime = 0;
+      audio.onplay = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+      audio.currentTime = 0;
     } catch {
       // ignore
     }
-    currentAudio = null;
   }
   try {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
   } catch {
     // ignore
   }
+  if (!opts?.keepStreamingQueue) {
+    for (const interruptor of Array.from(speechInterruptors)) {
+      try {
+        interruptor();
+      } catch {
+        // ignore interruptor error
+      }
+    }
+  }
+  try {
+    const bridge = nativePhoneBridge as typeof nativePhoneBridge & {
+      stopFloatingPetSpeech?: () => Promise<void>;
+    };
+    void bridge.stopFloatingPetSpeech?.().catch?.(() => {});
+  } catch {
+    // ignore native bridge error
+  }
+}
+
+export function stopSpeaking(): void {
+  stopAllVoiceOutput();
 }
 
 export function playQwen3Audio(
@@ -149,7 +190,9 @@ export function playQwen3Audio(
   fallbackText: string,
   opts: { onStart?: () => void; onEnd?: () => void } = {}
 ): void {
-  stopSpeaking();
+  const safeFallbackText = stripStageDirections(fallbackText);
+  stopAllVoiceOutput();
+  const myGen = globalAudioGen;
 
   if (audioDataUrl) {
     const audio = new Audio(audioDataUrl);
@@ -174,21 +217,33 @@ export function playQwen3Audio(
     }
 
     audio.onplay = () => {
+      if (myGen !== globalAudioGen) {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        return;
+      }
       isAudioPlaying = true;
       markExternalTtsStarted();
       opts.onStart?.();
     };
     audio.onended = () => {
+      if (myGen !== globalAudioGen) return;
       isAudioPlaying = false;
       if (currentAudio === audio) currentAudio = null;
       opts.onEnd?.();
     };
     audio.onerror = () => {
+      if (myGen !== globalAudioGen) return;
       isAudioPlaying = false;
       if (currentAudio === audio) currentAudio = null;
       opts.onEnd?.();
     };
     audio.play().catch(() => {
+      if (myGen !== globalAudioGen) return;
       isAudioPlaying = false;
       if (currentAudio === audio) currentAudio = null;
       opts.onEnd?.();
@@ -196,24 +251,34 @@ export function playQwen3Audio(
     return;
   }
 
-  if ('speechSynthesis' in window && fallbackText) {
-    const u = new SpeechSynthesisUtterance(fallbackText);
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window && safeFallbackText) {
+    const u = new SpeechSynthesisUtterance(safeFallbackText);
     u.lang = 'zh-CN';
     u.onstart = () => {
+      if (myGen !== globalAudioGen) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+        return;
+      }
       isAudioPlaying = true;
       markExternalTtsStarted();
       opts.onStart?.();
     };
     u.onend = () => {
+      if (myGen !== globalAudioGen) return;
       isAudioPlaying = false;
       opts.onEnd?.();
     };
     u.onerror = () => {
+      if (myGen !== globalAudioGen) return;
       isAudioPlaying = false;
       opts.onEnd?.();
     };
     window.speechSynthesis.speak(u);
-  } else {
+  } else if (myGen === globalAudioGen) {
     opts.onEnd?.();
   }
 }

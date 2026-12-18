@@ -28,6 +28,7 @@ import { getEffectiveStageLevel } from './evolutionTypes';
 import {
   addLocalMemory,
   awardLocalXp,
+  buildLocalScheduleDisplayText,
   clearLocalChatHistory,
   deleteLocalMemory,
   getLocalAppStateSnapshot,
@@ -38,17 +39,19 @@ import {
   getStandaloneConfig,
   hasValidBailianKey,
   listLocalMemories,
+  markNativeFiredLocalSchedules,
   pollDueLocalSchedules,
   recordLocalCare,
   resetLocalEvolution,
   saveLocalProfile,
   saveStandaloneConfig,
   setLocalPreviewStage,
+  syncAllSchedulesToNative,
   toggleLocalTask,
-  type LocalScheduleItem,
   type RunMode,
   type StandaloneConfig,
 } from './localBrainStore';
+import { nativePhoneBridge } from './nativeBridge';
 import {
   synthesizeBailianTts,
   verifyBailianApiKey,
@@ -68,6 +71,7 @@ export {
   saveStandaloneConfig,
   hasValidBailianKey,
   verifyBailianApiKey,
+  syncAllSchedulesToNative,
   type StandaloneConfig,
   type RunMode,
   type VerifyBailianResult,
@@ -77,8 +81,8 @@ export function isStandaloneMode(): boolean {
   return getStandaloneConfig().runMode !== 'server';
 }
 
-export const CURRENT_APP_VERSION_CODE = 500;
-export const CURRENT_APP_VERSION_NAME = '5.0.0';
+export const CURRENT_APP_VERSION_CODE = 501;
+export const CURRENT_APP_VERSION_NAME = '5.0.1';
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://v.aimj.xin';
 export const DEFAULT_LAN_SERVER_URL = 'http://192.168.100.235:3456';
@@ -1160,21 +1164,6 @@ export async function ackAlerts(ids?: string[]): Promise<{ ok: boolean }> {
   return r.json();
 }
 
-function buildLocalScheduleAlertText(item: LocalScheduleItem): string {
-  if (item.message && item.message.trim()) return item.message.trim();
-  if (item.prompt && item.prompt.trim()) return item.prompt.trim();
-  if (item.actionKind === 'weather_brief') {
-    return `定时天气提醒：主人，该看看${item.city || '今天'}的天气情况啦！`;
-  }
-  if (item.actionKind === 'news_brief') {
-    return `定时资讯提醒：${item.query || item.title || '最新动态'}到点关注啦！`;
-  }
-  if (item.actionKind === 'expense_report') {
-    return `定时账单提醒：主人，来看看${item.month || '本月'}的消费统计吧！`;
-  }
-  return `定时任务「${item.title || '日程提醒'}」到点啦！`;
-}
-
 export function subscribeProactiveEvents(
   onEvent: (payload: AgentTurnResponse) => void,
   onWatchAlert?: (alert: WatchAlert) => void
@@ -1183,13 +1172,34 @@ export function subscribeProactiveEvents(
     let disposed = false;
     let polling = false;
 
+    const nativeScheduleBridge = nativePhoneBridge as typeof nativePhoneBridge & {
+      consumeFiredNativeSchedules?: () => Promise<Array<{ id: string; firedAt: number }>>;
+    };
+
+    // Ensure Android AlarmManager is synced with latest schedules & voice config
+    void syncAllSchedulesToNative().catch(() => {});
+
     const tick = async () => {
       if (disposed || polling) return;
       polling = true;
       try {
+        // First consume any schedules Android AlarmManager already fired & spoke natively
+        try {
+          const fired = await nativeScheduleBridge.consumeFiredNativeSchedules?.();
+          if (Array.isArray(fired) && fired.length > 0) {
+            markNativeFiredLocalSchedules(fired);
+          }
+        } catch {
+          // ignore native bridge read errors
+        }
+        if (disposed) return;
+
+        // Poll fresh due schedules (stale >10m items are silently advanced without ambush speech)
         const due = pollDueLocalSchedules();
         if (due.length === 0) return;
 
+        // Fire only the freshest due item per tick to guarantee zero overlapping alerts
+        const item = due[0];
         const profile = getLocalProfile();
         const evolution = getLocalEvolution();
         const stageSpec = getLocalStageSpec(
@@ -1199,41 +1209,54 @@ export function subscribeProactiveEvents(
         const preferredVoice = stageSpec.fixedVoice || profile.voice || 'Bella';
         const canSpeak = profile.voiceOutput !== false && hasValidBailianKey();
 
-        for (const item of due) {
-          if (disposed) break;
-          const text = buildLocalScheduleAlertText(item);
-          const ttsRes = canSpeak
-            ? await synthesizeBailianTts(text, preferredVoice, stageSpec.fallbackVoice).catch(
-                () => null
-              )
-            : null;
-          if (disposed) break;
-          const now = Date.now();
-          onWatchAlert?.({
-            id: `sched_${item.id}_${now}`,
-            watchId: item.id,
-            title: item.title || '定时任务',
-            summary: text,
-            text,
-            mood: 'celebrate',
-            badge: '定时任务',
-            createdAt: now,
-            read: false,
-            audioDataUrl: ttsRes?.audioDataUrl || null,
-          });
-        }
+        const text = buildLocalScheduleDisplayText(item);
+        const ttsRes = canSpeak
+          ? await synthesizeBailianTts(text, preferredVoice, stageSpec.fallbackVoice).catch(
+              () => null
+            )
+          : null;
+        if (disposed) return;
+        const now = Date.now();
+        onWatchAlert?.({
+          id: `sched_${item.id}_${now}`,
+          watchId: item.id,
+          title: item.title || '定时任务',
+          summary: text,
+          text,
+          mood: 'celebrate',
+          badge: '定时任务',
+          createdAt: now,
+          read: false,
+          audioDataUrl: ttsRes?.audioDataUrl || null,
+        });
       } finally {
         polling = false;
       }
     };
 
+    const initialTimer = setTimeout(() => {
+      void tick();
+    }, 600);
     const timer = setInterval(() => {
       void tick();
-    }, 20_000);
+    }, 5_000);
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void tick();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
 
     return () => {
       disposed = true;
+      clearTimeout(initialTimer);
       clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
     };
   }
 
