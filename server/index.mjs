@@ -110,6 +110,8 @@ if (fs.existsSync(envPath)) {
 
 const PORT = Number(process.env.PORT || 3456);
 const STATIC_DIR = path.resolve(import.meta.dirname, '..', 'mobile', 'dist');
+const WEBSITE_DIR = path.resolve(import.meta.dirname, '..', 'website');
+const BRAND_DIR = path.resolve(import.meta.dirname, '..', 'assets', 'brand');
 const RELEASE_DIR = path.resolve(import.meta.dirname, '..', 'release');
 const APK_CANDIDATES = [
   'Voo-v5.0.0-opensource-release.apk',
@@ -1238,23 +1240,60 @@ const MIME = {
   '.apk': 'application/vnd.android.package-archive',
 };
 
+function streamStaticFile(res, filePath, cacheControl = '') {
+  const ext = path.extname(filePath).toLowerCase();
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Accept-Ranges': 'bytes',
+  };
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  res.writeHead(200, headers);
+  fs.createReadStream(filePath).pipe(res);
+}
+
 function serveStatic(req, res, pathname) {
+  // 1. Official Brand Assets (/brand/*)
+  if (pathname.startsWith('/brand/')) {
+    const rel = pathname.slice('/brand/'.length).replace(/^\/+/, '');
+    const filePath = path.resolve(BRAND_DIR, rel);
+    if (filePath.startsWith(BRAND_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return streamStaticFile(res, filePath, 'public, max-age=86400');
+    }
+    res.writeHead(404);
+    res.end('Brand asset not found');
+    return;
+  }
+
+  // 2. Official Landing Website (/ or /index.html or /website/*)
+  if (pathname === '/' || pathname === '/index.html') {
+    const landingPage = path.join(WEBSITE_DIR, 'index.html');
+    if (fs.existsSync(landingPage)) {
+      return streamStaticFile(res, landingPage, 'no-cache');
+    }
+  }
+  if (pathname.startsWith('/website/')) {
+    const rel = pathname.slice('/website/'.length).replace(/^\/+/, '');
+    const filePath = path.resolve(WEBSITE_DIR, rel);
+    if (filePath.startsWith(WEBSITE_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return streamStaticFile(res, filePath, 'public, max-age=3600');
+    }
+  }
+
+  // 3. Built WebApp (/app, /app/*, and Vite assets /assets/*, /audio/*, etc.)
   if (!fs.existsSync(STATIC_DIR)) {
     res.writeHead(404);
     res.end('Frontend dist not built yet');
     return;
   }
-  const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-  let filePath = path.join(STATIC_DIR, rel);
+  if (pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/')) {
+    return streamStaticFile(res, path.join(STATIC_DIR, 'index.html'), 'no-cache');
+  }
+  const rel = pathname.replace(/^\/+/, '');
+  let filePath = path.resolve(STATIC_DIR, rel);
   if (!filePath.startsWith(STATIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(STATIC_DIR, 'index.html');
   }
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
-    'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Accept-Ranges': 'bytes',
-  });
-  fs.createReadStream(filePath).pipe(res);
+  return streamStaticFile(res, filePath);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1291,6 +1330,24 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'HEAD') return res.end();
       fs.createReadStream(apk.filePath).pipe(res);
       return;
+    }
+
+    // V5.0 Public version & APK metadata endpoint (used by official website & in-app updater)
+    if (pathname === '/api/version' && req.method === 'GET') {
+      const apk = resolveLatestApk();
+      const apkSizeBytes = apk ? fs.statSync(apk.filePath).size : 0;
+      return sendJson(res, 200, {
+        ok: true,
+        versionCode: 500,
+        versionName: '5.0.0',
+        minVersionCode: 100,
+        releaseDate: '2026-12-18',
+        apkUrl: '/download/Moss.apk',
+        apkSizeBytes,
+        changelog: [
+          'V5.0.0 开源独立版：支持自带 API Key 本地直连，新增可随时关闭的 100% 匿名产品遥测与实时统计看板',
+        ],
+      });
     }
 
     // V5.0 Public Anonymous Product Telemetry ingest (bypasses checkRemoteAuth for open-source APKs)
@@ -1345,23 +1402,6 @@ const server = http.createServer(async (req, res) => {
         tokenConfigured: Boolean(String(process.env.MOSS_ACCESS_TOKEN || '').trim()),
         tunnelUrl: tunnel?.url || null,
         tunnelStartedAt: tunnel?.startedAt || null,
-      });
-    }
-
-    if (pathname === '/api/version' && req.method === 'GET') {
-      const apk = resolveLatestApk();
-      const apkSizeBytes = apk ? fs.statSync(apk.filePath).size : 0;
-      return sendJson(res, 200, {
-        ok: true,
-        versionCode: 500,
-        versionName: '5.0.0',
-        minVersionCode: 100,
-        releaseDate: '2026-12-18',
-        apkUrl: '/download/Moss.apk',
-        apkSizeBytes,
-        changelog: [
-          'V5.0.0 开源独立版：支持自带 API Key 本地直连，新增可随时关闭的 100% 匿名产品遥测与实时统计看板',
-        ],
       });
     }
 

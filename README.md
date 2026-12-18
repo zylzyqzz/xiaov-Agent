@@ -9,6 +9,11 @@
 </p>
 
 <p align="center">
+  <strong>🌐 官方网站 & 国内高速下载：<a href="https://v.aimj.xin">https://v.aimj.xin</a></strong> &nbsp;|&nbsp;
+  <strong>📱 直下 APK：<a href="https://v.aimj.xin/download/Moss.apk">v.aimj.xin/download/Moss.apk</a></strong>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Version-v5.0.0_OpenSource-10b981?style=flat-square" alt="Version v5.0.0" />
   <img src="https://img.shields.io/badge/Platform-Android_APK_(Capacitor_+_Three.js)-3b82f6?style=flat-square" alt="Android APK" />
   <img src="https://img.shields.io/badge/Backend-Zero_Server_(Direct_Device_API)-f59e0b?style=flat-square" alt="Zero Server" />
@@ -59,7 +64,7 @@
 ## 📱 手动 3 分钟快速开始
 
 1. **下载安装包**
-   前往 [Releases 发布页](https://github.com/zylzyqzz/xiaov-Agent/releases/latest) 直接下载最新版 `Voo-v5.0.0-opensource-release.apk` 并安装到 Android 手机（Android 8.0+ 推荐）。
+   直接访问官网 [**https://v.aimj.xin**](https://v.aimj.xin)（国内直连高速下载 + 手机扫码）或前往 [GitHub Releases 发布页](https://github.com/zylzyqzz/xiaov-Agent/releases/latest) 下载最新版 `Voo-v5.0.0-opensource-release.apk` 并安装到 Android 手机（Android 8.0+ 推荐）。
 2. **获取阿里云百炼 API Key**
    打开 [阿里云百炼控制台](https://bailian.console.aliyun.com/) → 创建并复制你的 `sk-...` API Key（新号免费送百万额度）。
 3. **跟着 Lv.5 小V 语音引导完成激活**

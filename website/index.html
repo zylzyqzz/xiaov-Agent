@@ -1,0 +1,1390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Voo · 小V — 开源零服务器 3D 活体 AI 语音伴侣官网</title>
+  <meta name="description" content="Voo · 小V：0 服务器、1 把阿里云百炼 Key 即刻开玩的开源 3D 活体养成 AI 语音伴侣。开局 Lv.5 酷拽迎新，全双工语音、无广告联网搜、视觉识图、12 项 Android 原生真操控与无障碍跨 App 代驾。" />
+  <meta name="theme-color" content="#FAF7F2" />
+  <link rel="icon" type="image/jpeg" href="/brand/voo_final_hero_app_icon.jpg" />
+  <style>
+    :root {
+      --bg: #FAF7F2;
+      --bg-soft: #F3EDE3;
+      --surface: #FFFFFF;
+      --surface-glass: rgba(255, 255, 255, 0.78);
+      --dark: #141417;
+      --dark-card: #1C1C21;
+      --dark-border: rgba(255, 255, 255, 0.10);
+      --ink: #171615;
+      --ink-2: #524D47;
+      --ink-3: #847D75;
+      --line: rgba(23, 22, 21, 0.09);
+      --accent: #F96B3D;
+      --accent-2: #FF9A44;
+      --accent-soft: rgba(249, 107, 61, 0.10);
+      --emerald: #10B981;
+      --amber: #D97706;
+      --radius-lg: 28px;
+      --radius-md: 20px;
+      --radius-sm: 14px;
+      --shadow-sm: 0 4px 18px rgba(23, 22, 21, 0.05);
+      --shadow-md: 0 18px 48px rgba(23, 22, 21, 0.09);
+      --shadow-accent: 0 14px 34px rgba(249, 107, 61, 0.28);
+      --max-w: 1160px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    body {
+      font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(900px 560px at 14% -4%, rgba(255, 148, 84, 0.16), transparent 62%),
+        radial-gradient(760px 520px at 88% 8%, rgba(255, 206, 114, 0.18), transparent 60%),
+        var(--bg);
+      line-height: 1.65;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    img { display: block; max-width: 100%; }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 22px;
+    }
+
+    /* ===== Top Navigation ===== */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(250, 247, 242, 0.80);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(23, 22, 21, 0.12);
+      object-fit: cover;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-ghost:hover {
+      transform: translateY(-1px);
+      border-color: rgba(23, 22, 21, 0.22);
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-nav-dl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--dark);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-nav-dl:hover { transform: translateY(-1px); opacity: 0.92; }
+
+    /* ===== Hero Section ===== */
+    .hero {
+      padding: 54px 0 66px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .pill-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    }
+    .hero h1 {
+      font-size: clamp(34px, 4.8vw, 54px);
+      line-height: 1.13;
+      letter-spacing: -0.035em;
+      font-weight: 900;
+      margin-bottom: 18px;
+    }
+    .grad-text {
+      background: linear-gradient(125deg, #F45B2A 0%, #FF8E3C 55%, #E86A17 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero-sub {
+      font-size: 16.5px;
+      color: var(--ink-2);
+      max-width: 560px;
+      margin-bottom: 28px;
+    }
+    .hero-sub strong { color: var(--ink); font-weight: 700; }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 15px 26px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #F96B3D 0%, #FF8D3B 100%);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 800;
+      box-shadow: var(--shadow-accent);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 40px rgba(249, 107, 61, 0.36);
+    }
+    .btn-primary small {
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.92;
+      background: rgba(255, 255, 255, 0.22);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 15px 22px;
+      border-radius: 18px;
+      background: var(--dark);
+      color: #FFFFFF;
+      font-size: 15px;
+      font-weight: 700;
+      transition: transform 0.18s ease, opacity 0.18s ease;
+    }
+    .btn-secondary:hover { transform: translateY(-2px); opacity: 0.92; }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--ink-3);
+      margin-bottom: 24px;
+    }
+    .hero-meta a {
+      color: var(--ink-2);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: rgba(23, 22, 21, 0.22);
+    }
+    .hero-meta a:hover { color: var(--accent); }
+
+    .hero-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      max-width: 520px;
+    }
+    .metric-chip {
+      background: var(--surface-glass);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px;
+    }
+    .metric-chip strong {
+      display: block;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .metric-chip span {
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    /* ===== Hero Right Visual & QR Card ===== */
+    .hero-visual {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .mascot-stage {
+      position: relative;
+      border-radius: 32px;
+      background: linear-gradient(160deg, #FFFDF9 0%, #FFF2E4 55%, #FFE7D1 100%);
+      border: 1px solid rgba(249, 107, 61, 0.18);
+      padding: 28px 24px 24px;
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+    .mascot-stage::after {
+      content: '';
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 140, 66, 0.26), transparent 70%);
+      top: -60px;
+      right: -50px;
+      pointer-events: none;
+    }
+    .speech-bubble {
+      position: relative;
+      z-index: 2;
+      display: inline-block;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px 18px 18px 6px;
+      padding: 10px 15px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 18px;
+    }
+    .mascot-center {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .mascot-avatar-wrap {
+      position: relative;
+      flex-shrink: 0;
+      width: 124px;
+      height: 124px;
+      border-radius: 30px;
+      padding: 5px;
+      background: linear-gradient(145deg, #FFFFFF, #FFD9BE);
+      box-shadow: 0 16px 34px rgba(249, 107, 61, 0.24);
+      animation: floatY 3.8s ease-in-out infinite;
+    }
+    .mascot-avatar-wrap img {
+      width: 100%;
+      height: 100%;
+      border-radius: 25px;
+      object-fit: cover;
+    }
+    @keyframes floatY {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+    .mascot-badges {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .mini-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(23, 22, 21, 0.08);
+      border-radius: 12px;
+      padding: 7px 11px;
+    }
+
+    .qr-card {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .qr-box {
+      position: relative;
+      flex-shrink: 0;
+      width: 112px;
+      height: 112px;
+      border-radius: 16px;
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-box svg {
+      width: 100%;
+      height: 100%;
+      shape-rendering: crispEdges;
+    }
+    .qr-center-logo {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+      object-fit: cover;
+    }
+    .qr-info h3 {
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .qr-info p {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    .qr-copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 5px 11px;
+      border-radius: 999px;
+      transition: background 0.15s ease;
+    }
+    .qr-copy-btn:hover { background: rgba(249, 107, 61, 0.18); }
+
+    /* ===== Shared Section Layout ===== */
+    section { padding: 62px 0; }
+    .sec-head {
+      max-width: 680px;
+      margin-bottom: 34px;
+    }
+    .sec-eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .sec-head h2 {
+      font-size: clamp(26px, 3.4vw, 38px);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+    .sec-head p {
+      font-size: 15.5px;
+      color: var(--ink-2);
+    }
+
+    /* ===== Feature Bento Grid ===== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .bento-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 24px 22px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .bento-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+    }
+    .bento-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 21px;
+      margin-bottom: 14px;
+    }
+    .bento-card h3 {
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+    .bento-card p {
+      font-size: 13.8px;
+      color: var(--ink-2);
+      line-height: 1.65;
+    }
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .pill-list span {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-2);
+      background: var(--bg-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    /* ===== Dark Showcase: 5-Stage Evolution ===== */
+    .dark-band {
+      background: var(--dark);
+      color: #F8F6F2;
+      border-radius: 36px;
+      padding: 48px 38px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 26px 64px rgba(20, 20, 23, 0.22);
+    }
+    .dark-band::before {
+      content: '';
+      position: absolute;
+      width: 420px;
+      height: 420px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(249, 107, 61, 0.22), transparent 68%);
+      top: -160px;
+      right: -120px;
+      pointer-events: none;
+    }
+    .dark-band .sec-head p { color: rgba(248, 246, 242, 0.72); }
+
+    .stage-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 24px;
+      position: relative;
+      z-index: 2;
+    }
+    .stage-tab {
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--dark-border);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 13.5px;
+      font-weight: 700;
+      transition: all 0.16s ease;
+    }
+    .stage-tab:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+    .stage-tab.active {
+      background: linear-gradient(135deg, #F96B3D, #FF9A44);
+      border-color: transparent;
+      color: #FFFFFF;
+      box-shadow: 0 8px 22px rgba(249, 107, 61, 0.34);
+    }
+
+    .stage-panel {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 24px;
+      background: var(--dark-card);
+      border: 1px solid var(--dark-border);
+      border-radius: 24px;
+      padding: 28px;
+      position: relative;
+      z-index: 2;
+    }
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #FFB36B;
+      background: rgba(255, 179, 107, 0.13);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .stage-panel h3 {
+      font-size: 24px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+    .stage-panel p {
+      font-size: 14.5px;
+      color: rgba(248, 246, 242, 0.78);
+      margin-bottom: 16px;
+    }
+    .stage-quote {
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 0 12px 12px 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #FFFFFF;
+    }
+    .species-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--dark-border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .species-box h4 {
+      font-size: 13px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.65);
+      letter-spacing: 0.04em;
+    }
+    .species-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .species-item small {
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.56);
+    }
+
+    /* ===== 3-Step Quickstart & AI Agent Prompt ===== */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 24px 22px;
+      position: relative;
+      box-shadow: var(--shadow-sm);
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--dark);
+      color: #FFFFFF;
+      font-weight: 900;
+      font-size: 14px;
+      margin-bottom: 14px;
+    }
+    .step-card h3 {
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .step-card p {
+      font-size: 13.8px;
+      color: var(--ink-2);
+      margin-bottom: 14px;
+    }
+    .step-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .step-link:hover { text-decoration: underline; }
+
+    .prompt-box {
+      background: var(--dark);
+      color: #F4F2EE;
+      border-radius: 22px;
+      padding: 22px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .prompt-box-left { flex: 1; min-width: 260px; }
+    .prompt-box-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #FFB36B;
+      margin-bottom: 6px;
+    }
+    .prompt-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.92);
+      line-height: 1.6;
+      word-break: break-all;
+    }
+    .copy-prompt-btn {
+      flex-shrink: 0;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #F96B3D, #FF8D3B);
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      transition: transform 0.15s ease;
+    }
+    .copy-prompt-btn:hover { transform: translateY(-1px); }
+
+    /* ===== Extensibility + Hardware + Commercial License ===== */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .info-panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 26px 24px;
+      box-shadow: var(--shadow-sm);
+    }
+    .info-panel h3 {
+      font-size: 19px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+    .info-panel p {
+      font-size: 14px;
+      color: var(--ink-2);
+      margin-bottom: 12px;
+    }
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.8px;
+      color: var(--ink-2);
+    }
+    .bullet-list li strong { color: var(--ink); }
+
+    .license-card {
+      margin-top: 18px;
+      background: linear-gradient(145deg, #FFFDF9 0%, #FFF3EC 100%);
+      border: 1.5px solid rgba(249, 107, 61, 0.34);
+      border-radius: var(--radius-md);
+      padding: 26px 26px;
+    }
+    .license-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .license-head h3 {
+      font-size: 19px;
+      font-weight: 900;
+      color: var(--ink);
+    }
+    .license-badge {
+      font-size: 12px;
+      font-weight: 800;
+      color: #B91C1C;
+      background: rgba(239, 68, 68, 0.11);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+    .license-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .license-box {
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 15px 16px;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+    .license-box strong {
+      display: block;
+      font-size: 14px;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+    .license-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* ===== Footer ===== */
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 34px 0 48px;
+      margin-top: 24px;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .footer-links a:hover { color: var(--accent); }
+
+    /* ===== Toast & WeChat/Douyin Overlay ===== */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--dark);
+      color: #FFFFFF;
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 99;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .wx-tip {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 15, 18, 0.84);
+      backdrop-filter: blur(6px);
+      color: #FFFFFF;
+      padding: 28px 24px;
+      text-align: right;
+    }
+    .wx-tip.open { display: block; }
+    .wx-tip-card {
+      max-width: 340px;
+      margin: 28px 0 0 auto;
+      background: #1F1F26;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 20px;
+      text-align: left;
+    }
+    .wx-tip-card h4 { font-size: 17px; margin-bottom: 8px; }
+    .wx-tip-card p { font-size: 13.5px; color: rgba(255, 255, 255, 0.82); margin-bottom: 14px; }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 960px) {
+      .hero-grid, .stage-panel, .split-grid, .license-cols { grid-template-columns: 1fr; }
+      .bento-grid, .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 640px) {
+      .hero { padding: 32px 0 44px; }
+      section { padding: 44px 0; }
+      .bento-grid, .steps-grid { grid-template-columns: 1fr; }
+      .dark-band { padding: 30px 20px; border-radius: 26px; }
+      .stage-panel { padding: 20px; }
+      .mascot-center { flex-direction: column; text-align: center; }
+      .mascot-badges { width: 100%; }
+      .hero-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .btn-primary, .btn-secondary { width: 100%; }
+      .qr-card { flex-direction: column; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation -->
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a href="#top" class="brand">
+        <img src="/brand/voo_final_hero_app_icon.jpg" alt="Voo · 小V 图标" />
+        <span>Voo · 小V</span>
+        <span class="brand-tag" id="nav-ver">v5.0.0 开源版</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#features">核心亮点</a>
+        <a href="#evolution">5 阶进化</a>
+        <a href="#quickstart">3 步上手</a>
+        <a href="#roadmap">硬件与开源</a>
+        <a href="#license">商用授权</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn-ghost" href="https://github.com/zylzyqzz/xiaov-Agent" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.1c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          GitHub
+        </a>
+        <a class="btn-nav-dl js-download-apk" href="/download/Moss.apk">下载 APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill-live">
+            <span class="dot-live"></span>
+            <span>0 服务器 · 纯手机直连 · 开源免费自用</span>
+          </div>
+          <h1>
+            会进化、能真干活的<br />
+            <span class="grad-text">3D 活体 AI 语音伴侣</span>
+          </h1>
+          <p class="hero-sub">
+            告别买服务器与繁琐部署。装上 <strong>Voo · 小V</strong>，填 <strong>1 把阿里云百炼 Key</strong>（新号送百万免费额度，充 ¥5 用大半年），开局由 <strong>Lv.5 酷拽完全体</strong> 亲自语音带你上手，陪你从 Lv.1 一路养到完全体，还能跨 App 真替你操作手机。
+          </p>
+
+          <div class="cta-row">
+            <a class="btn-primary js-download-apk" href="/download/Moss.apk">
+              <span>📱 立即下载 Android 版</span>
+              <small id="apk-meta-pill">v5.0.0 · 16.9 MB</small>
+            </a>
+            <button type="button" class="btn-secondary" id="btn-copy-hero-prompt">
+              🤖 复制 AI 一键交付口令
+            </button>
+          </div>
+
+          <div class="hero-meta">
+            <span>Android 8.0+ · 绿色无广告</span>
+            <span>·</span>
+            <a href="https://github.com/zylzyqzz/xiaov-Agent/releases/latest" target="_blank" rel="noopener">GitHub Releases 备用镜像</a>
+            <span>·</span>
+            <a href="/app">网页端体验入口</a>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-chip">
+              <strong>0 台</strong>
+              <span>所需自建服务器</span>
+            </div>
+            <div class="metric-chip">
+              <strong>12 项</strong>
+              <span>Android 原生真操控</span>
+            </div>
+            <div class="metric-chip">
+              <strong>Lv.1→5</strong>
+              <span>3D 活体养成进化</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="mascot-stage">
+            <div class="speech-bubble">「哟，来了？填上百炼 Key，哥带你破壳开玩。」</div>
+            <div class="mascot-center">
+              <div class="mascot-avatar-wrap">
+                <img src="/brand/voo_final_hero_app_icon.jpg" alt="Voo 小V 形象" />
+              </div>
+              <div class="mascot-badges">
+                <div class="mini-tag">🔥 开局 Lv.5 酷拽全语音迎新</div>
+                <div class="mini-tag">⚡ 1 把百炼 Key 搞定听/说/看/搜</div>
+                <div class="mini-tag">🛡️ 支付/密码/验证码底层硬拦截</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="qr-card">
+            <div class="qr-box" title="扫码直下 Voo · 小V 最新版 Android APK">
+              <svg viewBox="0 0 41 41" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="下载 Voo 小V Android APK 二维码">
+                <rect width="41" height="41" fill="#FFFFFF" />
+                <path fill="#171615" d="M2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM7,2h1v1h-1zM8,2h1v1h-1zM10,2h1v1h-1zM16,2h1v1h-1zM20,2h1v1h-1zM21,2h1v1h-1zM22,2h1v1h-1zM23,2h1v1h-1zM24,2h1v1h-1zM26,2h1v1h-1zM27,2h1v1h-1zM28,2h1v1h-1zM29,2h1v1h-1zM30,2h1v1h-1zM32,2h1v1h-1zM33,2h1v1h-1zM34,2h1v1h-1zM35,2h1v1h-1zM36,2h1v1h-1zM37,2h1v1h-1zM38,2h1v1h-1zM2,3h1v1h-1zM8,3h1v1h-1zM11,3h1v1h-1zM12,3h1v1h-1zM13,3h1v1h-1zM16,3h1v1h-1zM17,3h1v1h-1zM18,3h1v1h-1zM19,3h1v1h-1zM22,3h1v1h-1zM25,3h1v1h-1zM27,3h1v1h-1zM28,3h1v1h-1zM29,3h1v1h-1zM32,3h1v1h-1zM38,3h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM8,4h1v1h-1zM11,4h1v1h-1zM12,4h1v1h-1zM22,4h1v1h-1zM25,4h1v1h-1zM29,4h1v1h-1zM32,4h1v1h-1zM34,4h1v1h-1zM35,4h1v1h-1zM36,4h1v1h-1zM38,4h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM8,5h1v1h-1zM10,5h1v1h-1zM11,5h1v1h-1zM13,5h1v1h-1zM14,5h1v1h-1zM16,5h1v1h-1zM20,5h1v1h-1zM24,5h1v1h-1zM28,5h1v1h-1zM32,5h1v1h-1zM34,5h1v1h-1zM35,5h1v1h-1zM36,5h1v1h-1zM38,5h1v1h-1zM2,6h1v1h-1zM4,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1zM8,6h1v1h-1zM11,6h1v1h-1zM12,6h1v1h-1zM13,6h1v1h-1zM14,6h1v1h-1zM17,6h1v1h-1zM18,6h1v1h-1zM21,6h1v1h-1zM23,6h1v1h-1zM25,6h1v1h-1zM27,6h1v1h-1zM28,6h1v1h-1zM29,6h1v1h-1zM30,6h1v1h-1zM32,6h1v1h-1zM34,6h1v1h-1zM35,6h1v1h-1zM36,6h1v1h-1zM38,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM12,7h1v1h-1zM13,7h1v1h-1zM14,7h1v1h-1zM15,7h1v1h-1zM16,7h1v1h-1zM19,7h1v1h-1zM20,7h1v1h-1zM21,7h1v1h-1zM22,7h1v1h-1zM23,7h1v1h-1zM25,7h1v1h-1zM28,7h1v1h-1zM29,7h1v1h-1zM30,7h1v1h-1zM32,7h1v1h-1zM38,7h1v1h-1zM2,8h1v1h-1zM3,8h1v1h-1zM4,8h1v1h-1zM5,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM26,8h1v1h-1zM28,8h1v1h-1zM30,8h1v1h-1zM32,8h1v1h-1zM33,8h1v1h-1zM34,8h1v1h-1zM35,8h1v1h-1zM36,8h1v1h-1zM37,8h1v1h-1zM38,8h1v1h-1zM11,9h1v1h-1zM12,9h1v1h-1zM17,9h1v1h-1zM20,9h1v1h-1zM25,9h1v1h-1zM26,9h1v1h-1zM30,9h1v1h-1zM4,10h1v1h-1zM6,10h1v1h-1zM7,10h1v1h-1zM8,10h1v1h-1zM10,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM17,10h1v1h-1zM20,10h1v1h-1zM21,10h1v1h-1zM22,10h1v1h-1zM23,10h1v1h-1zM25,10h1v1h-1zM26,10h1v1h-1zM29,10h1v1h-1zM31,10h1v1h-1zM35,10h1v1h-1zM38,10h1v1h-1zM2,11h1v1h-1zM4,11h1v1h-1zM5,11h1v1h-1zM6,11h1v1h-1zM7,11h1v1h-1zM10,11h1v1h-1zM11,11h1v1h-1zM13,11h1v1h-1zM15,11h1v1h-1zM16,11h1v1h-1zM18,11h1v1h-1zM19,11h1v1h-1zM20,11h1v1h-1zM21,11h1v1h-1zM23,11h1v1h-1zM24,11h1v1h-1zM29,11h1v1h-1zM31,11h1v1h-1zM34,11h1v1h-1zM35,11h1v1h-1zM37,11h1v1h-1zM38,11h1v1h-1zM4,12h1v1h-1zM8,12h1v1h-1zM9,12h1v1h-1zM13,12h1v1h-1zM16,12h1v1h-1zM19,12h1v1h-1zM21,12h1v1h-1zM22,12h1v1h-1zM23,12h1v1h-1zM25,12h1v1h-1zM27,12h1v1h-1zM32,12h1v1h-1zM35,12h1v1h-1zM36,12h1v1h-1zM37,12h1v1h-1zM38,12h1v1h-1zM2,13h1v1h-1zM4,13h1v1h-1zM5,13h1v1h-1zM9,13h1v1h-1zM12,13h1v1h-1zM14,13h1v1h-1zM15,13h1v1h-1zM17,13h1v1h-1zM18,13h1v1h-1zM22,13h1v1h-1zM23,13h1v1h-1zM24,13h1v1h-1zM27,13h1v1h-1zM28,13h1v1h-1zM29,13h1v1h-1zM31,13h1v1h-1zM34,13h1v1h-1zM38,13h1v1h-1zM2,14h1v1h-1zM7,14h1v1h-1zM8,14h1v1h-1zM9,14h1v1h-1zM12,14h1v1h-1zM13,14h1v1h-1zM14,14h1v1h-1zM16,14h1v1h-1zM17,14h1v1h-1zM21,14h1v1h-1zM23,14h1v1h-1zM25,14h1v1h-1zM27,14h1v1h-1zM30,14h1v1h-1zM31,14h1v1h-1zM32,14h1v1h-1zM35,14h1v1h-1zM37,14h1v1h-1zM38,14h1v1h-1zM2,15h1v1h-1zM5,15h1v1h-1zM6,15h1v1h-1zM7,15h1v1h-1zM10,15h1v1h-1zM12,15h1v1h-1zM14,15h1v1h-1zM15,15h1v1h-1zM17,15h1v1h-1zM18,15h1v1h-1zM20,15h1v1h-1zM21,15h1v1h-1zM22,15h1v1h-1zM26,15h1v1h-1zM28,15h1v1h-1zM29,15h1v1h-1zM30,15h1v1h-1zM32,15h1v1h-1zM35,15h1v1h-1zM36,15h1v1h-1zM37,15h1v1h-1zM38,15h1v1h-1zM2,16h1v1h-1zM3,16h1v1h-1zM5,16h1v1h-1zM7,16h1v1h-1zM8,16h1v1h-1zM10,16h1v1h-1zM11,16h1v1h-1zM13,16h1v1h-1zM15,16h1v1h-1zM16,16h1v1h-1zM17,16h1v1h-1zM18,16h1v1h-1zM21,16h1v1h-1zM22,16h1v1h-1zM23,16h1v1h-1zM25,16h1v1h-1zM27,16h1v1h-1zM31,16h1v1h-1zM33,16h1v1h-1zM36,16h1v1h-1zM37,16h1v1h-1zM38,16h1v1h-1zM4,17h1v1h-1zM6,17h1v1h-1zM7,17h1v1h-1zM9,17h1v1h-1zM11,17h1v1h-1zM12,17h1v1h-1zM15,17h1v1h-1zM16,17h1v1h-1zM18,17h1v1h-1zM21,17h1v1h-1zM22,17h1v1h-1zM23,17h1v1h-1zM24,17h1v1h-1zM27,17h1v1h-1zM28,17h1v1h-1zM30,17h1v1h-1zM31,17h1v1h-1zM32,17h1v1h-1zM34,17h1v1h-1zM2,18h1v1h-1zM4,18h1v1h-1zM6,18h1v1h-1zM8,18h1v1h-1zM10,18h1v1h-1zM13,18h1v1h-1zM14,18h1v1h-1zM16,18h1v1h-1zM17,18h1v1h-1zM18,18h1v1h-1zM20,18h1v1h-1zM22,18h1v1h-1zM23,18h1v1h-1zM24,18h1v1h-1zM25,18h1v1h-1zM26,18h1v1h-1zM27,18h1v1h-1zM29,18h1v1h-1zM30,18h1v1h-1zM31,18h1v1h-1zM32,18h1v1h-1zM35,18h1v1h-1zM38,18h1v1h-1zM4,19h1v1h-1zM7,19h1v1h-1zM9,19h1v1h-1zM11,19h1v1h-1zM12,19h1v1h-1zM13,19h1v1h-1zM14,19h1v1h-1zM15,19h1v1h-1zM19,19h1v1h-1zM20,19h1v1h-1zM22,19h1v1h-1zM23,19h1v1h-1zM26,19h1v1h-1zM30,19h1v1h-1zM32,19h1v1h-1zM33,19h1v1h-1zM35,19h1v1h-1zM36,19h1v1h-1zM37,19h1v1h-1zM38,19h1v1h-1zM4,20h1v1h-1zM7,20h1v1h-1zM8,20h1v1h-1zM10,20h1v1h-1zM12,20h1v1h-1zM13,20h1v1h-1zM14,20h1v1h-1zM15,20h1v1h-1zM16,20h1v1h-1zM17,20h1v1h-1zM20,20h1v1h-1zM22,20h1v1h-1zM23,20h1v1h-1zM25,20h1v1h-1zM26,20h1v1h-1zM27,20h1v1h-1zM32,20h1v1h-1zM35,20h1v1h-1zM36,20h1v1h-1zM37,20h1v1h-1zM38,20h1v1h-1zM3,21h1v1h-1zM5,21h1v1h-1zM6,21h1v1h-1zM9,21h1v1h-1zM10,21h1v1h-1zM11,21h1v1h-1zM14,21h1v1h-1zM16,21h1v1h-1zM20,21h1v1h-1zM21,21h1v1h-1zM27,21h1v1h-1zM28,21h1v1h-1zM29,21h1v1h-1zM33,21h1v1h-1zM34,21h1v1h-1zM37,21h1v1h-1zM3,22h1v1h-1zM4,22h1v1h-1zM5,22h1v1h-1zM8,22h1v1h-1zM10,22h1v1h-1zM13,22h1v1h-1zM14,22h1v1h-1zM15,22h1v1h-1zM17,22h1v1h-1zM20,22h1v1h-1zM22,22h1v1h-1zM23,22h1v1h-1zM24,22h1v1h-1zM27,22h1v1h-1zM29,22h1v1h-1zM30,22h1v1h-1zM31,22h1v1h-1zM32,22h1v1h-1zM33,22h1v1h-1zM37,22h1v1h-1zM38,22h1v1h-1zM2,23h1v1h-1zM5,23h1v1h-1zM6,23h1v1h-1zM9,23h1v1h-1zM13,23h1v1h-1zM15,23h1v1h-1zM17,23h1v1h-1zM22,23h1v1h-1zM23,23h1v1h-1zM24,23h1v1h-1zM26,23h1v1h-1zM27,23h1v1h-1zM28,23h1v1h-1zM31,23h1v1h-1zM32,23h1v1h-1zM36,23h1v1h-1zM37,23h1v1h-1zM38,23h1v1h-1zM2,24h1v1h-1zM4,24h1v1h-1zM6,24h1v1h-1zM7,24h1v1h-1zM8,24h1v1h-1zM10,24h1v1h-1zM11,24h1v1h-1zM14,24h1v1h-1zM16,24h1v1h-1zM17,24h1v1h-1zM18,24h1v1h-1zM19,24h1v1h-1zM21,24h1v1h-1zM22,24h1v1h-1zM23,24h1v1h-1zM25,24h1v1h-1zM28,24h1v1h-1zM30,24h1v1h-1zM32,24h1v1h-1zM34,24h1v1h-1zM37,24h1v1h-1zM38,24h1v1h-1zM2,25h1v1h-1zM3,25h1v1h-1zM4,25h1v1h-1zM5,25h1v1h-1zM9,25h1v1h-1zM16,25h1v1h-1zM18,25h1v1h-1zM20,25h1v1h-1zM22,25h1v1h-1zM23,25h1v1h-1zM26,25h1v1h-1zM27,25h1v1h-1zM28,25h1v1h-1zM37,25h1v1h-1zM38,25h1v1h-1zM3,26h1v1h-1zM4,26h1v1h-1zM5,26h1v1h-1zM7,26h1v1h-1zM8,26h1v1h-1zM9,26h1v1h-1zM12,26h1v1h-1zM13,26h1v1h-1zM15,26h1v1h-1zM17,26h1v1h-1zM20,26h1v1h-1zM22,26h1v1h-1zM23,26h1v1h-1zM25,26h1v1h-1zM28,26h1v1h-1zM29,26h1v1h-1zM30,26h1v1h-1zM32,26h1v1h-1zM34,26h1v1h-1zM37,26h1v1h-1zM7,27h1v1h-1zM10,27h1v1h-1zM12,27h1v1h-1zM13,27h1v1h-1zM15,27h1v1h-1zM20,27h1v1h-1zM22,27h1v1h-1zM24,27h1v1h-1zM25,27h1v1h-1zM27,27h1v1h-1zM28,27h1v1h-1zM29,27h1v1h-1zM30,27h1v1h-1zM33,27h1v1h-1zM35,27h1v1h-1zM38,27h1v1h-1zM2,28h1v1h-1zM8,28h1v1h-1zM9,28h1v1h-1zM11,28h1v1h-1zM14,28h1v1h-1zM15,28h1v1h-1zM16,28h1v1h-1zM17,28h1v1h-1zM18,28h1v1h-1zM19,28h1v1h-1zM20,28h1v1h-1zM22,28h1v1h-1zM23,28h1v1h-1zM27,28h1v1h-1zM29,28h1v1h-1zM30,28h1v1h-1zM32,28h1v1h-1zM33,28h1v1h-1zM36,28h1v1h-1zM37,28h1v1h-1zM38,28h1v1h-1zM3,29h1v1h-1zM5,29h1v1h-1zM6,29h1v1h-1zM9,29h1v1h-1zM10,29h1v1h-1zM12,29h1v1h-1zM18,29h1v1h-1zM20,29h1v1h-1zM21,29h1v1h-1zM24,29h1v1h-1zM25,29h1v1h-1zM27,29h1v1h-1zM30,29h1v1h-1zM32,29h1v1h-1zM33,29h1v1h-1zM34,29h1v1h-1zM38,29h1v1h-1zM2,30h1v1h-1zM4,30h1v1h-1zM5,30h1v1h-1zM7,30h1v1h-1zM8,30h1v1h-1zM9,30h1v1h-1zM10,30h1v1h-1zM11,30h1v1h-1zM13,30h1v1h-1zM17,30h1v1h-1zM20,30h1v1h-1zM21,30h1v1h-1zM22,30h1v1h-1zM26,30h1v1h-1zM27,30h1v1h-1zM28,30h1v1h-1zM29,30h1v1h-1zM30,30h1v1h-1zM31,30h1v1h-1zM32,30h1v1h-1zM33,30h1v1h-1zM34,30h1v1h-1zM37,30h1v1h-1zM10,31h1v1h-1zM14,31h1v1h-1zM15,31h1v1h-1zM17,31h1v1h-1zM18,31h1v1h-1zM19,31h1v1h-1zM20,31h1v1h-1zM21,31h1v1h-1zM22,31h1v1h-1zM23,31h1v1h-1zM24,31h1v1h-1zM27,31h1v1h-1zM29,31h1v1h-1zM30,31h1v1h-1zM34,31h1v1h-1zM37,31h1v1h-1zM38,31h1v1h-1zM2,32h1v1h-1zM3,32h1v1h-1zM4,32h1v1h-1zM5,32h1v1h-1zM6,32h1v1h-1zM7,32h1v1h-1zM8,32h1v1h-1zM11,32h1v1h-1zM12,32h1v1h-1zM13,32h1v1h-1zM17,32h1v1h-1zM20,32h1v1h-1zM23,32h1v1h-1zM24,32h1v1h-1zM29,32h1v1h-1zM30,32h1v1h-1zM32,32h1v1h-1zM34,32h1v1h-1zM36,32h1v1h-1zM37,32h1v1h-1zM38,32h1v1h-1zM2,33h1v1h-1zM8,33h1v1h-1zM10,33h1v1h-1zM11,33h1v1h-1zM12,33h1v1h-1zM17,33h1v1h-1zM27,33h1v1h-1zM29,33h1v1h-1zM30,33h1v1h-1zM34,33h1v1h-1zM37,33h1v1h-1zM38,33h1v1h-1zM2,34h1v1h-1zM4,34h1v1h-1zM5,34h1v1h-1zM6,34h1v1h-1zM8,34h1v1h-1zM10,34h1v1h-1zM14,34h1v1h-1zM16,34h1v1h-1zM17,34h1v1h-1zM18,34h1v1h-1zM19,34h1v1h-1zM20,34h1v1h-1zM21,34h1v1h-1zM23,34h1v1h-1zM26,34h1v1h-1zM27,34h1v1h-1zM30,34h1v1h-1zM31,34h1v1h-1zM32,34h1v1h-1zM33,34h1v1h-1zM34,34h1v1h-1zM35,34h1v1h-1zM37,34h1v1h-1zM2,35h1v1h-1zM4,35h1v1h-1zM5,35h1v1h-1zM6,35h1v1h-1zM8,35h1v1h-1zM12,35h1v1h-1zM14,35h1v1h-1zM15,35h1v1h-1zM17,35h1v1h-1zM22,35h1v1h-1zM24,35h1v1h-1zM25,35h1v1h-1zM26,35h1v1h-1zM27,35h1v1h-1zM29,35h1v1h-1zM31,35h1v1h-1zM33,35h1v1h-1zM34,35h1v1h-1zM36,35h1v1h-1zM37,35h1v1h-1zM38,35h1v1h-1zM2,36h1v1h-1zM4,36h1v1h-1zM5,36h1v1h-1zM6,36h1v1h-1zM8,36h1v1h-1zM10,36h1v1h-1zM11,36h1v1h-1zM12,36h1v1h-1zM14,36h1v1h-1zM15,36h1v1h-1zM16,36h1v1h-1zM17,36h1v1h-1zM19,36h1v1h-1zM22,36h1v1h-1zM25,36h1v1h-1zM26,36h1v1h-1zM27,36h1v1h-1zM28,36h1v1h-1zM29,36h1v1h-1zM30,36h1v1h-1zM31,36h1v1h-1zM33,36h1v1h-1zM34,36h1v1h-1zM35,36h1v1h-1zM36,36h1v1h-1zM38,36h1v1h-1zM2,37h1v1h-1zM8,37h1v1h-1zM14,37h1v1h-1zM18,37h1v1h-1zM20,37h1v1h-1zM26,37h1v1h-1zM27,37h1v1h-1zM28,37h1v1h-1zM29,37h1v1h-1zM30,37h1v1h-1zM31,37h1v1h-1zM32,37h1v1h-1zM33,37h1v1h-1zM37,37h1v1h-1zM2,38h1v1h-1zM3,38h1v1h-1zM4,38h1v1h-1zM5,38h1v1h-1zM6,38h1v1h-1zM7,38h1v1h-1zM8,38h1v1h-1zM11,38h1v1h-1zM13,38h1v1h-1zM14,38h1v1h-1zM16,38h1v1h-1zM18,38h1v1h-1zM19,38h1v1h-1zM21,38h1v1h-1zM23,38h1v1h-1zM25,38h1v1h-1zM27,38h1v1h-1zM29,38h1v1h-1zM30,38h1v1h-1zM32,38h1v1h-1zM33,38h1v1h-1zM37,38h1v1h-1zM38,38h1v1h-1z"/>
+              </svg>
+              <img class="qr-center-logo" src="/brand/voo_final_hero_app_icon.jpg" alt="" />
+            </div>
+            <div class="qr-info">
+              <h3>手机扫码直接安装</h3>
+              <p>国内节点直连高速下载，无需梯子。当前版本 <strong id="qr-ver">v5.0.0</strong>（<span id="qr-size">16.9 MB</span>）。</p>
+              <button type="button" class="qr-copy-btn" id="btn-copy-dl">复制直链地址</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Features Bento -->
+    <section id="features">
+      <div class="container">
+        <div class="sec-head">
+          <span class="sec-eyebrow">WHY VOO · 核心亮点</span>
+          <h2>不是冷冰冰的聊天框，也不是只会卖萌的假桌宠</h2>
+          <p>把开源 Agent 的执行力、车载级丝滑语音和 3D 活体养成融进一个不到 17MB 的纯手机 App 里。</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card">
+            <div class="bento-icon">⚡</div>
+            <h3>0 服务器 · 1 把百炼 Key 全通</h3>
+            <p>纯端侧直连模型接口，彻底省去买服务器和配域名。新号注册阿里云百炼即送百万级免费额度，充 ¥5 就能畅玩大半年。</p>
+            <div class="pill-list">
+              <span>qwen-flash 对话</span>
+              <span>原生无广告联网搜</span>
+              <span>qwen3-vl-plus 识图</span>
+              <span>qwen3-asr/tts 语音</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🤖</div>
+            <h3>跨 App 无障碍代驾 + 安全红线</h3>
+            <p>看懂手机屏幕并替你完成点击、滑动与检索；Android 底层硬编码 11 条安全红线，强制拦截支付、密码与短信验证码，守住底线。</p>
+            <div class="pill-list">
+              <span>读屏定位</span>
+              <span>悬浮红点急停</span>
+              <span>支付硬拦截</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">📱</div>
+            <h3>12 项 Android 原生真操控</h3>
+            <p>一句口语直接调用本机能力：查通讯录、读通话记录、查定位、建系统日历与闹钟、读写剪贴板、开关手电筒、调音量亮度与拉起应用。</p>
+            <div class="pill-list">
+              <span>日历与闹钟</span>
+              <span>手电/亮度/音量</span>
+              <span>定位与通讯录</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🎙️</div>
+            <h3>车载 / Siri 级丝滑语音交互</h3>
+            <p>外放回声门控防自打断、开口直聊随时插话、退后台秒释放麦克风绝不抢占微信/输入法录音。开车、做饭、散步全程顺畅。</p>
+            <div class="pill-list">
+              <span>流式首句秒播</span>
+              <span>自然打断</span>
+              <span>不抢占系统麦</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🫧</div>
+            <h3>极窄软胶贴边悬浮小V</h3>
+            <p>平时安静贴在手机屏幕边缘仅露 20% 胶囊头，不挡刷视频与工作；轻点弹出、长按原地展开迷你语音窗，随时呼唤。</p>
+            <div class="pill-list">
+              <span>20% 极窄贴边</span>
+              <span>长按原地对话</span>
+              <span>一键回主舞台</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🧠</div>
+            <h3>DSH 级长记忆与真实交付物</h3>
+            <p>记住你的习惯与长期约定，支持自然语言设定持久化定时日程，还能直接生成可导出的 Excel / Word / Markdown 办公文档。</p>
+            <div class="pill-list">
+              <span>长期记忆库</span>
+              <span>持久化日程</span>
+              <span>Excel / Word 导出</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5-Stage Evolution Dark Showcase -->
+    <section id="evolution">
+      <div class="container">
+        <div class="dark-band">
+          <div class="sec-head">
+            <span class="sec-eyebrow">LIVE EVOLUTION · 养成与进化</span>
+            <h2>开局 Lv.5 酷拽迎新，再变回 Lv.1 陪你一路进化</h2>
+            <p>首次打开无需阅读枯燥文档：Lv.5 完全体小V 用预置离线语音亲自教你配 Key，配置完成后变回奶萌小不点，按 2→4→6→8 成长梯度真正长出独属于你的数字生命。</p>
+          </div>
+
+          <div class="stage-tabs" role="tablist" aria-label="进化阶段预览">
+            <button type="button" class="stage-tab active" data-stage="intro">🎬 开场 · Lv.5 迎新</button>
+            <button type="button" class="stage-tab" data-stage="1">Lv.1 萌芽小便便</button>
+            <button type="button" class="stage-tab" data-stage="2">Lv.2 觉醒大便便</button>
+            <button type="button" class="stage-tab" data-stage="3">Lv.3 长手脚便便</button>
+            <button type="button" class="stage-tab" data-stage="4">Lv.4 潮酷小 Baby</button>
+            <button type="button" class="stage-tab" data-stage="5">Lv.5 酷拽完全体</button>
+          </div>
+
+          <div class="stage-panel">
+            <div>
+              <div class="stage-badge" id="st-badge">预置离线语音 · 音色 Moon</div>
+              <h3 id="st-title">开局 Lv.5 酷拽完全体亲自接待</h3>
+              <p id="st-desc">下载打开瞬间，全屏 3D 酷拽小V 带着炫酷光效登场，三幕式离线语音引导你领阿里云百炼 Key、实测连通、选物种和起名；激活完成后帅气挥手，变回 Lv.1 小萌娃正式破壳。</p>
+              <div class="stage-quote" id="st-quote">「先别眨眼——我现在是满级状态，专门出来带你配好脑子。Key 一填，咱们就从头开始闯。」</div>
+            </div>
+            <div class="species-box">
+              <h4>支持 3 套 360° 立体 3D 物种（可二创扩展）</h4>
+              <div class="species-item"><span>💩 酷拽便便（招牌主打）</span><small>坏帅傲娇</small></div>
+              <div class="species-item"><span>🐱 赛博折耳猫</span><small>冷萌毒舌</small></div>
+              <div class="species-item"><span>⛈️ 暴躁小雷云</span><small>元气炸毛</small></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step Quickstart -->
+    <section id="quickstart">
+      <div class="container">
+        <div class="sec-head">
+          <span class="sec-eyebrow">QUICKSTART · 3 分钟零门槛开玩</span>
+          <h2>小白三步上手，不碰一行代码</h2>
+          <p>既可以直接下载官方已签名 APK，也可以直接把一句话发给任意 AI 智能体替你交付或定制编译。</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">01</div>
+            <h3>下载安装 Android APK</h3>
+            <p>点击本页下载按钮或手机扫码，直接从国内节点下载最新版安装包（约 17 MB），安装到 Android 手机即可。</p>
+            <a class="step-link js-download-apk" href="/download/Moss.apk">立即下载最新版 APK →</a>
+          </div>
+          <div class="step-card">
+            <div class="step-num">02</div>
+            <h3>拿 1 把阿里云百炼 Key</h3>
+            <p>登录阿里云百炼控制台创建并复制 <code>sk-...</code> 密钥。新号自带免费百万级额度，后续充几块钱就够用大半年。</p>
+            <a class="step-link" href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener">前往阿里云百炼控制台 →</a>
+          </div>
+          <div class="step-card">
+            <div class="step-num">03</div>
+            <h3>跟着 Lv.5 小V 填 Key 破壳</h3>
+            <p>打开 App 听 Lv.5 小V 全程语音引导，粘贴密钥自动校验连通，按需授权限，立刻变回 Lv.1 萌娃开口聊天！</p>
+            <a class="step-link" href="https://github.com/zylzyqzz/xiaov-Agent#readme" target="_blank" rel="noopener">查看完整图文说明 →</a>
+          </div>
+        </div>
+
+        <div class="prompt-box">
+          <div class="prompt-box-left">
+            <div class="prompt-box-label">🤖 进阶玩法 · 丢给 WorkBuddy / OpenClaw / Claude Code / Cursor 一句话交付（10 秒出安装包）</div>
+            <div class="prompt-code" id="agent-prompt-text">请阅读 https://github.com/zylzyqzz/xiaov-Agent 里的 AGENT_DELIVER.md，帮我快速交付最新版 Voo 小V Android APK 的可直接点击下载链接和手机扫码二维码；如果我需要改名字或定制人设，再帮我从源码编译打包。</div>
+          </div>
+          <button type="button" class="copy-prompt-btn" id="btn-copy-prompt">一键复制指令</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open Source Extensibility, Hardware Roadmap & Commercial License -->
+    <section id="roadmap">
+      <div class="container">
+        <div class="split-grid">
+          <div class="info-panel">
+            <span class="sec-eyebrow">OPEN SOURCE · 高度可拓展</span>
+            <h3>完全开源 · Fork 即享零配置云端编译</h3>
+            <p>整个前端 3D 舞台、端侧 Agent 引擎、Android 原生桥与无障碍控制代码全部在 GitHub 公开，欢迎二创和共建。</p>
+            <ul class="bullet-list">
+              <li>• <strong>零 Secrets 一键打包</strong>：Fork 仓库后直接运行 GitHub Actions，自动生成已签名 APK。</li>
+              <li>• <strong>自由切换模型生态</strong>：除阿里云百炼外，原生兼容 OpenAI / DeepSeek / 本地 Ollama。</li>
+              <li>• <strong>自定义 3D 皮肤与性格</strong>：自由拓展你的专属物种、动作库与语音音色。</li>
+            </ul>
+          </div>
+
+          <div class="info-panel">
+            <span class="sec-eyebrow">HARDWARE VISION · 下一代形态</span>
+            <h3>不止是手机 App，更是未来的桌面带屏 AI 伴侣硬件</h3>
+            <p>手机端只是第一步。Voo · 小V 轻量化的 Three.js 3D 舞台与端侧直连架构，天生为独立桌面小屏硬件铺路。</p>
+            <ul class="bullet-list">
+              <li>• <strong>目标平台</strong>：RK3566 等高性价比带屏嵌入式方案（高清圆屏/方屏 + 麦阵喇叭）。</li>
+              <li>• <strong>随时在桌边陪你</strong>：不占手机屏幕、常驻桌面、听声辨人、语音办事与成长陪伴。</li>
+              <li>• <strong>开源共建中</strong>：先用手机版一起打磨体验，后续同步开放硬件适配方案！</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="license-card" id="license">
+          <div class="license-head">
+            <h3>⚖️ 隐私承诺 · 开源协议与商用授权声明</h3>
+            <span class="license-badge">非商用开源 · 商用必须授权</span>
+          </div>
+          <div class="license-cols">
+            <div class="license-box">
+              <strong>✅ 个人免费使用 & 透明隐私承诺</strong>
+              你的阿里云百炼 API Key 与全部聊天记忆 100% 保存在你自己手机本地，绝不经过第三方服务器中转。App 仅在联网时上报不含任何隐私或对话内容的匿名激活/时长统计用于开源社区活跃度观察，且可在「设置」里随时一键关闭。个人自用、学习研究与非盈利二创完全免费。
+            </div>
+            <div class="license-box">
+              <strong>⚠️ 如需商用，必须经过作者书面授权</strong>
+              严禁未经作者（<strong>zylzyqzz</strong>）事先明确书面授权将本项目源码、安装包、3D 造型或品牌标识用于任何商业用途——包括但不限于：商业售卖、硬件预装 / OEM / ODM、付费课程捆绑分发、SaaS 托管运营、企业商业部署或去标识化再分发。
+            </div>
+          </div>
+          <div class="license-actions">
+            <a class="btn-ghost" href="https://github.com/zylzyqzz/xiaov-Agent/blob/main/LICENSE" target="_blank" rel="noopener">查看完整 LICENSE 协议</a>
+            <a class="btn-nav-dl" href="https://github.com/zylzyqzz/xiaov-Agent/issues" target="_blank" rel="noopener">联系作者申请商用授权 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>© 2026 Voo · 小V（作者 zylzyqzz）· 个人非商用免费开源，商用需经作者授权</div>
+      <div class="footer-links">
+        <a class="js-download-apk" href="/download/Moss.apk">下载 Android APK</a>
+        <a href="https://github.com/zylzyqzz/xiaov-Agent" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/zylzyqzz/xiaov-Agent/releases" target="_blank" rel="noopener">历史版本</a>
+        <a href="/app">Web 预览</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- WeChat / Douyin In-App Browser Download Guide -->
+  <div class="wx-tip" id="wx-tip" role="dialog" aria-modal="true" aria-label="浏览器打开提示">
+    <div style="font-size: 28px; margin-right: 12px;">↗️</div>
+    <div class="wx-tip-card">
+      <h4>请点击右上角「···」在浏览器中打开</h4>
+      <p>微信 / 抖音内置浏览器会拦截 Android APK 安装包下载。点击右上角菜单选择「在默认浏览器中打开」，即可直接高速下载安装 Voo · 小V！</p>
+      <button type="button" class="copy-prompt-btn" style="width: 100%;" id="btn-close-wx">我知道了</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DOWNLOAD_URL = 'https://v.aimj.xin/download/Moss.apk';
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+      }
+
+      async function copyText(text, successMsg) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          showToast(successMsg);
+        } catch {
+          showToast('请手动长按复制');
+        }
+      }
+
+      // Copy AI Agent prompt buttons
+      const promptText = document.getElementById('agent-prompt-text').textContent.trim();
+      document.getElementById('btn-copy-hero-prompt').addEventListener('click', () => {
+        copyText(promptText, '✅ 已复制 AI 一键交付口令，发给你的 AI 智能体即可！');
+      });
+      document.getElementById('btn-copy-prompt').addEventListener('click', () => {
+        copyText(promptText, '✅ 已复制交付口令！');
+      });
+      document.getElementById('btn-copy-dl').addEventListener('click', () => {
+        copyText(DOWNLOAD_URL, '✅ 已复制 APK 高速下载直链！');
+      });
+
+      // WeChat / Douyin in-app browser guard for APK links
+      const ua = navigator.userAgent || '';
+      const isInAppBlocked = /MicroMessenger|QQ\/|Weibo|aweme|BytedanceWebview/i.test(ua);
+      const wxTip = document.getElementById('wx-tip');
+      document.querySelectorAll('.js-download-apk').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          if (isInAppBlocked) {
+            e.preventDefault();
+            wxTip.classList.add('open');
+          } else {
+            showToast('🚀 正在开始下载 Voo · 小V 安装包...');
+          }
+        });
+      });
+      document.getElementById('btn-close-wx').addEventListener('click', () => wxTip.classList.remove('open'));
+      wxTip.addEventListener('click', (e) => {
+        if (e.target === wxTip) wxTip.classList.remove('open');
+      });
+
+      // Evolution Stage Interactive Switcher
+      const STAGES = {
+        intro: {
+          badge: '预置离线语音 · 音色 Moon（满级迎新）',
+          title: '开局 Lv.5 酷拽完全体亲自接待',
+          desc: '下载打开瞬间，全屏 3D 酷拽小V 带着炫酷光效登场，三幕式离线语音引导你领阿里云百炼 Key、实测连通、选物种和起名；激活完成后帅气挥手，变回 Lv.1 小萌娃正式破壳。',
+          quote: '「先别眨眼——我现在是满级状态，专门出来带你配好脑子。Key 一填，咱们就从头开始闯。」',
+        },
+        '1': {
+          badge: 'Lv.1 萌芽破壳 · 音色 Bella（奶萌）',
+          title: 'Lv.1 萌芽小便便',
+          desc: '刚破壳而出的圆滚滚小家伙，好奇心爆棚、爱撒娇也爱抢答。日常跟它语音聊天、摸摸头、查天气定闹钟就能稳步攒经验值。',
+          quote: '「主人主人！我刚破壳还有点小，不过定闹钟、查天气、帮你记事儿我可机灵啦！」',
+        },
+        '2': {
+          badge: 'Lv.2 觉醒期 · 音色 Momo（灵动）',
+          title: 'Lv.2 觉醒大便便',
+          desc: '学会主动观察与吐槽，开始长出标志性的灵动表情和更丰富的地面连贯动作，陪你看网页、识图搜物越来越默契。',
+          quote: '「哼，别以为我还是昨天的奶团子，你刚才拍的那玩意儿我已经一秒搜明白了！」',
+        },
+        '3': {
+          badge: 'Lv.3 行动派 · 音色 Mochi（元气）',
+          title: 'Lv.3 长手脚便便',
+          desc: '长出灵活的小手小脚，真正成为你的手机随身搭档！无障碍跨 App 操作、定时日程盯盘和文档交付越来越得心应手。',
+          quote: '「终于长手长脚啦！发微信、记日程、做表格，放着我来，别自己瞎点！」',
+        },
+        '4': {
+          badge: 'Lv.4 潮酷期 · 音色 Ethan（少年感）',
+          title: 'Lv.4 潮酷小 Baby',
+          desc: '戴上潮酷配饰，语气又痞又护短。长期记忆越攒越厚，记得你爱吃什么、什么时候开会、哪件事不能忘。',
+          quote: '「行了，你那点小习惯我早背熟了。明早九点的会我提前半小时喊你，放心睡。」',
+        },
+        '5': {
+          badge: 'Lv.5 终极形态 · 音色 Moon（酷拽低音）',
+          title: 'Lv.5 酷拽完全体',
+          desc: '历经长期陪伴与任务协作终成完全体！解锁专属炫酷特效与全套高阶动作，真正成为懂你、护你、替你把事办妥的数字生命。',
+          quote: '「兜兜转转，还是回到满级陪着你。说吧，今天想干票大的还是偷个懒？」',
+        },
+      };
+
+      const stBadge = document.getElementById('st-badge');
+      const stTitle = document.getElementById('st-title');
+      const stDesc = document.getElementById('st-desc');
+      const stQuote = document.getElementById('st-quote');
+      document.querySelectorAll('.stage-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.stage-tab').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const d = STAGES[btn.dataset.stage];
+          if (!d) return;
+          stBadge.textContent = d.badge;
+          stTitle.textContent = d.title;
+          stDesc.textContent = d.desc;
+          stQuote.textContent = d.quote;
+        });
+      });
+
+      // Live sync latest APK version & size from /api/version
+      fetch('/api/version', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !data.versionName) return;
+          const ver = 'v' + data.versionName;
+          const mb = data.apkSizeBytes ? (data.apkSizeBytes / 1048576).toFixed(1) + ' MB' : '16.9 MB';
+          document.getElementById('nav-ver').textContent = ver + ' 开源版';
+          document.getElementById('apk-meta-pill').textContent = ver + ' · ' + mb;
+          document.getElementById('qr-ver').textContent = ver;
+          document.getElementById('qr-size').textContent = mb;
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
